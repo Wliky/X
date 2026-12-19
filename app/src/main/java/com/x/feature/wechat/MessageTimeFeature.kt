@@ -1,6 +1,7 @@
 package com.x.feature.wechat
 
 import com.x.feature.AvatarTime
+import com.x.feature.MessageTimeStyle
 import android.view.ViewGroup
 import com.x.config.ConfigSource
 import com.x.config.XConfig
@@ -29,6 +30,10 @@ class MessageTimeFeature : Feature {
     @Volatile
     private var settings: ConfigSource? = null
 
+    /** 外观参数快照，绑定新行时直接复用。 */
+    @Volatile
+    private var style: MessageTimeStyle? = null
+
     /** 已渲染的消息行，关开关时清标签。 */
     private val roots = Collections.newSetFromMap(WeakHashMap<ViewGroup, Boolean>())
 
@@ -39,6 +44,7 @@ class MessageTimeFeature : Feature {
         val diagnostics = context.diagnostics
         val id = spec.id
         settings = config
+        style = MessageTimeStyle.read(config)
         ChatMenuHost.onBind(context) { view, _ ->
             val root = view as? ViewGroup ?: return@onBind
             remember(root)
@@ -72,6 +78,7 @@ class MessageTimeFeature : Feature {
     private fun redraw() {
         val config = settings ?: return
         if (!FeatureSwitch.on(config, XConfig.KEY_MESSAGE_TIME, XConfig.DEFAULT_MESSAGE_TIME)) return
+        style = MessageTimeStyle.read(config)
         val binding = ChatMenuHost.binding
         val alive = snapshot()
         XLog.i(TAG, "外观配置变化，重画 ${alive.size} 行")
@@ -92,12 +99,13 @@ class MessageTimeFeature : Feature {
     private fun clearLabel(root: ViewGroup) = AvatarTime.clear(root)
 
     private fun decorate(root: ViewGroup, binding: ChatBinding, config: ConfigSource): Boolean {
-        val info = binding.read(binding.boundMessage(root))
+        val info = binding.timeOf(binding.boundMessage(root))
         if (info == null || !MessageTimeLogic.accepts(info.createTimeSeconds, info.type, info.talker)) {
             clearLabel(root)
             return false
         }
-        return AvatarTime.bind(root, info.createTimeSeconds, config, false)
+        val current = style ?: MessageTimeStyle.read(config).also { style = it }
+        return AvatarTime.bind(root, info.createTimeSeconds, current, false)
     }
 }
 
@@ -117,15 +125,18 @@ object MessageTimeLogic {
         return OFFICIAL_TALKERS.none { it == talker }
     }
 
-    /** 按配置格式化时间。 */
-    fun format(seconds: Long, config: ConfigSource): String {
+    /** 按配置取有效时间格式。 */
+    fun pattern(config: ConfigSource): String {
         val raw = config.getString(
                 XSettings.KEY_MESSAGE_TIME_PATTERN,
                 XSettings.DEFAULT_MESSAGE_TIME_PATTERN
         )
-        val pattern = raw.trim().ifEmpty { XSettings.DEFAULT_MESSAGE_TIME_PATTERN }
-        return format(seconds, pattern, Locale.getDefault(), TimeZone.getDefault())
+        return raw.trim().ifEmpty { XSettings.DEFAULT_MESSAGE_TIME_PATTERN }
     }
+
+    /** 按配置格式化时间。 */
+    fun format(seconds: Long, config: ConfigSource): String =
+            format(seconds, pattern(config), Locale.getDefault(), TimeZone.getDefault())
 
     internal fun format(seconds: Long, pattern: String, locale: Locale, timeZone: TimeZone): String =
             formatter(pattern, locale, timeZone).format(Date(seconds * 1000L))

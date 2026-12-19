@@ -45,10 +45,26 @@ class ChatBindingTest {
         fun getType(): Int = 1
     }
 
+    private class TimedTalker(private val at: Long) {
+        @JvmField val field_talker: String = "wxid_test"
+        fun getCreateTime(): Long = at
+        fun getType(): Int = 44
+    }
+
     @Test fun `消息快照保留毫秒用于上线与清空边界`() {
         val info = ChatBinding().read(TimedMessage(1_800_000_000_456L))!!
         assertEquals(1_800_000_000L, info.createTimeSeconds)
         assertEquals(1_800_000_000_456L, info.createTimeMillis)
+    }
+
+    @Test fun `消息时间只读时间类型和会话字段`() {
+        val empty = ChatBinding().timeOf(Any())
+        assertNull(empty?.talker)
+        assertEquals(0L, empty?.createTimeSeconds)
+        val info = ChatBinding().timeOf(TimedTalker(1_800_000_000_456L))!!
+        assertEquals(1_800_000_000L, info.createTimeSeconds)
+        assertEquals(44, info.type)
+        assertEquals("wxid_test", info.talker)
     }
     private class Adapter(items: List<Item>) { @JvmField val I = Items(items) }
     private class Items(@JvmField val o: List<Item>)

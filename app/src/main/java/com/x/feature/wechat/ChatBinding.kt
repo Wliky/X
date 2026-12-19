@@ -25,6 +25,13 @@ class ChatBinding {
             val createTimeMillis: Long = createTimeSeconds * 1000L
     )
 
+    /** 消息时间绘制所需字段。 */
+    data class TimeInfo(
+            val createTimeSeconds: Long,
+            val type: Int,
+            val talker: String?
+    )
+
     private val messageByView = WeakHashMap<View, Any>()
 
     /** 宿主消息实体类，由消息查询锚点注入；未注入时退回静态类名比较。 */
@@ -82,6 +89,17 @@ class ChatBinding {
                 msgSvrId = longOf(readNamed(message, clazz, "field_msgSvrId")) ?: 0L,
                 raw = message,
                 createTimeMillis = at
+        )
+    }
+
+    /** 只读消息时间绘制需要的字段。 */
+    fun timeOf(message: Any?): TimeInfo? {
+        if (message == null) return null
+        val clazz = message.javaClass
+        return TimeInfo(
+                createTimeSeconds = createTimeMillis(message, clazz) / 1000L,
+                type = intOf(invokeNamed(message, clazz, "getType")) ?: 0,
+                talker = readNamed(message, clazz, "field_talker") as? String
         )
     }
 

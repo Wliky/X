@@ -15,6 +15,7 @@ import com.x.feature.Feature
 import com.x.feature.FeatureContext
 import com.x.feature.wechat.FeatureSwitch
 import com.x.feature.AvatarTime
+import com.x.feature.MessageTimeStyle
 import io.github.libxposed.api.XposedInterface
 import java.util.Collections
 import java.util.WeakHashMap
@@ -27,6 +28,10 @@ class QqMessageTimeFeature : Feature {
     private lateinit var config: ConfigSource
     private lateinit var loader: ClassLoader
     private var diagnostics: SharedPreferences? = null
+
+    /** 外观参数快照，绑定新行时直接复用。 */
+    @Volatile
+    private var style: MessageTimeStyle? = null
 
     /** 诊断日志的采样计数。 */
     private val samples = AtomicInteger()
@@ -41,6 +46,7 @@ class QqMessageTimeFeature : Feature {
         config = context.config
         loader = context.loader
         diagnostics = context.diagnostics
+        style = MessageTimeStyle.read(config)
         val bind = context.target(QqTargets.CHAT_ITEM_BIND)
         if (bind == null) {
             XLog.w(TAG, "气泡绑定钩子未命中，消息时间不可用")
@@ -95,6 +101,7 @@ class QqMessageTimeFeature : Feature {
 
     /** 按当前配置重画所有还活着的行。 */
     private fun refresh() {
+        style = MessageTimeStyle.read(config)
         MAIN.post {
             val alive = synchronized(roots) { roots.toList() }
             XLog.i(TAG, "外观配置变化，重画 ${alive.size} 行")
@@ -152,7 +159,8 @@ class QqMessageTimeFeature : Feature {
         }
         root.setTag(ROW_TAG, item)
         synchronized(roots) { roots.add(root) }
-        if (AvatarTime.bind(root, seconds, config, true)) XDiagnostics.hit(diagnostics, ID)
+        val current = style ?: MessageTimeStyle.read(config).also { style = it }
+        if (AvatarTime.bind(root, seconds, current, true)) XDiagnostics.hit(diagnostics, ID)
     }
 
     /** 每个进程只记前几条，够定位失败原因又不刷日志。 */

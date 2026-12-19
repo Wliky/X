@@ -3,10 +3,29 @@ package com.x.feature.wechat
 import com.x.config.ConfigDocument
 import com.x.config.XSettings
 import com.x.feature.AvatarTime
+import com.x.feature.MessageTimeStyle
 import org.junit.Assert.*
 import org.junit.Test
 
 class ChatDisplayTest {
+    @Test fun styleSnapshotReadsSettings() {
+        val style = MessageTimeStyle.read(FakeConfig(mapOf(
+                XSettings.KEY_TIME_POSITION to "above",
+                XSettings.KEY_MESSAGE_TIME_PATTERN to " yyyy ",
+                XSettings.KEY_MESSAGE_TIME_TEXT_SIZE to "12.5",
+                XSettings.KEY_MESSAGE_TIME_MARGIN_H to "2",
+                XSettings.KEY_MESSAGE_TIME_MARGIN_V to "3"
+        )))
+        assertTrue(style.above)
+        assertEquals("yyyy", style.pattern)
+        assertEquals(12.5f, style.textSize)
+        assertEquals(2f, style.marginH)
+        assertEquals(3f, style.marginV)
+        val defaults = MessageTimeStyle.read(FakeConfig())
+        assertFalse(defaults.above)
+        assertEquals(XSettings.DEFAULT_MESSAGE_TIME_PATTERN, defaults.pattern)
+        assertEquals(XSettings.DEFAULT_MESSAGE_TIME_TEXT_SIZE, defaults.textSize)
+    }
     @Test fun zeroGapUsesVisibleGlyphEdges() {
         val below = AvatarTime.place(320, 140, 10, 20, 52, 62, 38, 3, 12, false, 0, 0, 10, 2, 0)
         assertEquals(62, below.y + 3)

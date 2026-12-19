@@ -17,6 +17,35 @@ import android.view.ViewTreeObserver
 import com.x.config.ConfigSource
 import com.x.config.XSettings
 import com.x.feature.wechat.MessageTimeLogic
+import java.util.Locale
+import java.util.TimeZone
+
+/** 消息时间外观参数快照，配置改动时重建。 */
+internal class MessageTimeStyle(
+        val above: Boolean,
+        val marginV: Float,
+        val marginH: Float,
+        val textSize: Float,
+        val pattern: String,
+        val lightColor: Int,
+        val darkColor: Int
+) {
+    companion object {
+        fun read(config: ConfigSource): MessageTimeStyle {
+            fun size(key: String, default: Float) =
+                    XSettings.messageTimeDimension(key, config.getString(key, "")) ?: default
+            return MessageTimeStyle(
+                    above = config.getString(XSettings.KEY_TIME_POSITION, "") == "above",
+                    marginV = size(XSettings.KEY_MESSAGE_TIME_MARGIN_V, XSettings.DEFAULT_MESSAGE_TIME_MARGIN_V),
+                    marginH = size(XSettings.KEY_MESSAGE_TIME_MARGIN_H, XSettings.DEFAULT_MESSAGE_TIME_MARGIN_H),
+                    textSize = size(XSettings.KEY_MESSAGE_TIME_TEXT_SIZE, XSettings.DEFAULT_MESSAGE_TIME_TEXT_SIZE),
+                    pattern = MessageTimeLogic.pattern(config),
+                    lightColor = MessageTimeLogic.color(config, false),
+                    darkColor = MessageTimeLogic.color(config, true)
+            )
+        }
+    }
+}
 
 /** 在消息行内按头像位置摆放时间，保留原生时间和宿主消息布局。 */
 internal class AvatarTime private constructor(private val root: ViewGroup) : View.OnLayoutChangeListener, View.OnAttachStateChangeListener {
@@ -115,33 +144,30 @@ internal class AvatarTime private constructor(private val root: ViewGroup) : Vie
         pending = null
     }
 
-    private fun render(avatar: View, seconds: Long, config: ConfigSource) {
+    private fun render(avatar: View, seconds: Long, style: MessageTimeStyle) {
         if (avatar !== this.avatar) {
             this.avatar?.removeOnLayoutChangeListener(this)
             this.avatar = avatar
             contentChanged = true
             avatar.addOnLayoutChangeListener(this)
         }
-        fun size(key: String, default: Float) =
-                XSettings.messageTimeDimension(key, config.getString(key, "")) ?: default
         val density = root.resources.displayMetrics.density
         val night = root.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         val oldAbove = above
         val oldGap = gap
         val oldOffset = offset
-        above = config.getString(XSettings.KEY_TIME_POSITION, "") == "above"
-        gap = (size(XSettings.KEY_MESSAGE_TIME_MARGIN_V, XSettings.DEFAULT_MESSAGE_TIME_MARGIN_V) * density).toInt()
-        offset = (size(XSettings.KEY_MESSAGE_TIME_MARGIN_H, XSettings.DEFAULT_MESSAGE_TIME_MARGIN_H) * density).toInt()
-        val text = MessageTimeLogic.format(seconds, config)
-        val textSizeSp = size(XSettings.KEY_MESSAGE_TIME_TEXT_SIZE, XSettings.DEFAULT_MESSAGE_TIME_TEXT_SIZE)
-        val pixels = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, textSizeSp, root.resources.displayMetrics)
+        above = style.above
+        gap = (style.marginV * density).toInt()
+        offset = (style.marginH * density).toInt()
+        val text = MessageTimeLogic.format(seconds, style.pattern, Locale.getDefault(), TimeZone.getDefault())
+        val pixels = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, style.textSize, root.resources.displayMetrics)
         if (lastText != text || paint.textSize != pixels) {
             measuredColumn = 0
             lastText = text
             paint.textSize = pixels
             contentChanged = true
         }
-        val color = MessageTimeLogic.color(config, night)
+        val color = if (night) style.darkColor else style.lightColor
         if (paint.color != color) {
             paint.color = color
             contentChanged = true
@@ -280,20 +306,33 @@ internal class AvatarTime private constructor(private val root: ViewGroup) : Vie
             return view.takeIf { named }
         }
 
-        fun bind(root: ViewGroup, seconds: Long, config: ConfigSource, qq: Boolean): Boolean {
-            val avatar = find(root, qq)
+        fun bind(root: ViewGroup, seconds: Long, style: MessageTimeStyle, qq: Boolean): Boolean {
+            val existing = root.getTag(TAG) as? AvatarTime
+            val cached = existing?.avatar
+            val avatar = if (cached != null && usable(root, cached)) cached else find(root, qq)
             if (avatar == null) {
                 clear(root)
                 return false
             }
-            val state = root.getTag(TAG) as? AvatarTime ?: AvatarTime(root).also {
+            val state = existing ?: AvatarTime(root).also {
                 root.setTag(TAG, it)
                 root.addOnAttachStateChangeListener(it)
                 root.overlay.add(it.label)
                 root.addOnLayoutChangeListener(it)
             }
-            state.render(avatar, seconds, config)
+            state.render(avatar, seconds, style)
             return true
+        }
+
+        /** 已缓存头像仍可见且挂在该行下时直接复用，省去每行递归查找。 */
+        private fun usable(root: ViewGroup, avatar: View): Boolean {
+            if (root.visibility != View.VISIBLE || avatar.visibility != View.VISIBLE) return false
+            var parent = avatar.parent
+            while (parent is View) {
+                if (parent === root) return true
+                parent = parent.parent
+            }
+            return false
         }
 
         fun clear(root: ViewGroup) {
