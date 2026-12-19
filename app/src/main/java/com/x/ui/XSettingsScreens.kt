@@ -1,6 +1,5 @@
 package com.x.ui
 
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,22 +46,10 @@ internal fun FeatureSettingsPage(
     }, content = content)
 }
 
-/** 功能详情的主开关和同组关联选项。 */
-internal fun LazyListScope.featureMaster(
-        feature: FeatureUi, summary: String = feature.summary, checked: Boolean = feature.enabled,
-        enabled: Boolean = feature.switchEnabled, onChange: (Boolean) -> Unit,
-        options: @Composable ColumnScope.() -> Unit = {}
-) {
-    group(key = "feature_master") {
-        XSwitchRow(feature.title, summary, feature.listIcon(), checked, enabled, onChange)
-        options()
-    }
-}
-
 internal fun LazyListScope.featureFooter(feature: FeatureUi) {
     group {
         var expanded by remember(feature.id) { mutableStateOf(false) }
-        XExpandRow(title = "运行详情", summary = if (expanded) null else feature.badge, icon = XIcons.Tasks,
+        XExpandRow(title = "运行详情", summary = "状态、依赖与命中统计", icon = XIcons.Tasks,
                 expanded = expanded, onClick = { expanded = !expanded })
         if (expanded) {
             XInfoRow("运行状态", feature.badge, icon = XIcons.Tasks)

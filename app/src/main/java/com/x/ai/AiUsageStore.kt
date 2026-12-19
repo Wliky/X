@@ -7,14 +7,14 @@ import com.x.data.XDataStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-internal data class AiUsageOverview(val totals: AiUsageTotals, val daily: List<AiUsageDay>)
-
 /** 当前宿主的本地用量账本，按天保留最近七天。 */
 internal class AiUsageStore(
         context: Context,
         private val preferences: SharedPreferences = XDataStore.preferences(
                 context.applicationContext, XConfig.AI_USAGE_NAMESPACE)
 ) {
+
+    fun snapshot(): AiUsageTotals = synchronized(lock) { totals(preferences.all) }
 
     private fun totals(values: Map<String, *>): AiUsageTotals {
         fun count(key: String): Long? = (values[key] as? Long)?.coerceAtLeast(0)
@@ -24,15 +24,13 @@ internal class AiUsageStore(
     }
 
     /** 最近七天（含今天）的每日用量，缺少记录的日期为 0。 */
-    fun overview(): AiUsageOverview = synchronized(lock) {
-        val saved = preferences.all
+    fun daily(): List<AiUsageDay> = synchronized(lock) {
         val today = dayIndex(System.currentTimeMillis())
-        val days = (KEEP_DAYS - 1 downTo 0).map { offset ->
+        (KEEP_DAYS - 1 downTo 0).map { offset ->
             val day = today - offset
-            val values = readDay(saved[DAY_KEY + day] as? String)
+            val values = readDay(preferences.getString(DAY_KEY + day, null))
             AiUsageDay(day, values[0], values[1], values[2], values[3], values[4], values[5])
         }
-        AiUsageOverview(totals(saved), days)
     }
 
     fun record(usage: AiUsage) = synchronized(lock) {

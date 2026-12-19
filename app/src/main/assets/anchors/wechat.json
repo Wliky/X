@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "hostId": "wechat",
-  "rulesVersion": 95,
+  "rulesVersion": 97,
   "signature": "",
   "rules": [
     {

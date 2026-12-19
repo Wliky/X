@@ -101,13 +101,6 @@ object WeChatFeatures {
             configKey = "feature_group_member_history_enabled"
     )
 
-    val GROUP_ACTIVITY = FeatureSpec(
-            id = "group_activity", label = "群成员动态", summary = "提醒指定群的昵称变化和退群",
-            defaultEnabled = false, group = "OTHER", configKey = "feature_group_activity_enabled",
-            requiredTargets = listOf("message_identity", "message_insert", "ai_message_insert", "ai_chat_talker"),
-            optionalTargets = listOf("display_name", "ai_text_scene", "net_scene_queue", "ai_contact_exclusions", "ai_contact_invisible")
-    )
-
     val MOMENTS_SOURCE = FeatureSpec(
             id = "moments_source", label = "朋友圈小尾巴", summary = "发布朋友圈时附带应用来源",
             defaultEnabled = false, requiredTargets = listOf("source_commit", "source_sdk_id", "source_sdk_name"),
@@ -531,7 +524,7 @@ object WeChatFeatures {
     /** 全部功能。 */
     val all: List<FeatureSpec> = listOf(
             HOST_DIAGNOSTICS, ANTI_REVOKE, MESSAGE_TIME,
-            PROFILE_ID, REAL_NAME_TAIL, GROUP_MEMBER_INVITER, GROUP_MEMBER_HISTORY, GROUP_ACTIVITY,
+            PROFILE_ID, REAL_NAME_TAIL, GROUP_MEMBER_INVITER, GROUP_MEMBER_HISTORY,
             MOMENTS_SOURCE, REPEAT_MESSAGE, EMOJI_SAVE, VOICE_FORWARD,
             FAKE_VOICE_DURATION, EDIT_MESSAGE, CALL_MEDIA_LIMIT, TYPING_REPORT_BLOCK,
             REMOVE_FORWARD_LIMIT,

@@ -7,7 +7,6 @@ import java.util.Locale
 
 internal data class ChatUi(
         val antiRevokeEnabled: Boolean = false,
-        val groupActivity: String = "",
         val swipeQuote: Boolean = false,
         val swipeRepeat: Boolean = false,
         val chatVoiceForwardEnabled: Boolean = true,
@@ -37,7 +36,7 @@ internal enum class FeatureGroup(val title: String) {
     CHAT("聊天"),
     MOMENTS("朋友圈"),
     ADS("广告"),
-    PAYMENT("支付"),
+    PAYMENT("钱包"),
     OTHER("其他"),
     AI("智能")
 }
@@ -57,7 +56,6 @@ internal enum class FeatureKind {
     RED_PACKET_DETAILS,
     PAYMENT,
     MOMENTS_SOURCE,
-    GROUP_ACTIVITY,
     REPEAT_MESSAGE,
     VOICE_FORWARD,
     FAKE_VOICE_DURATION,
@@ -111,7 +109,7 @@ internal fun FeatureUi.listSummary(): String {
 
 internal fun FeatureUi.sectionTitle(): String = when (id) {
     "emoji_save", "voice_forward", "fake_voice_duration", "call_media_limit", "auto_original_image" -> "语音与图片"
-    "profile_id", "real_name_tail", "group_member_inviter", "group_member_history", "group_activity" -> "好友与群聊"
+    "profile_id", "real_name_tail", "group_member_inviter", "group_member_history" -> "好友与群聊"
     "tablet_mode", "ext_device_login", "disable_hot_update" -> "设备与登录"
     "plus_menu", "settings_entry", "qq_settings_entry" -> "模块入口"
     "mini_program_splash_ads", "mini_program_video_ads", "mini_program_embedded_ads" -> "小程序"

@@ -86,7 +86,7 @@ class UiPreviewActivity : ComponentActivity() {
                         onDispose { job.cancel() }
                     }
                 }
-                Scaffold(topBar = { if (screen != "features") XTopBar(when (screen) { "api-service" -> "编辑接口"; "api" -> "接口"; else -> "智能" }, scroll) }) { padding ->
+                Scaffold(topBar = { XTopBar(when (screen) { "features" -> "功能"; "api-service" -> "编辑接口"; "api" -> "接口"; else -> "智能" }, scroll) }) { padding ->
                     when (screen) {
                         "api" -> ApiConfigScreen(scroll, padding.calculateTopPadding(), padding.calculateBottomPadding(),
                                 onOpenService = { screen = "api-service" })
@@ -102,11 +102,9 @@ class UiPreviewActivity : ComponentActivity() {
                             val id = when (screen) { "reply" -> "ai_auto_reply"; else -> "ai_chat_summary" }
                             AiFeatureScreen(features.first { it.id == id }, scroll, padding.calculateTopPadding(), padding.calculateBottomPadding(), {}, { screen = "ai" })
                         }
-                        else -> {
-                            var searching by remember { mutableStateOf(false) }
-                            FeaturesScreen(features, scroll, "功能", padding.calculateBottomPadding(),
-                                    searching, { searching = it }, onOpen = {}, onToggle = { _, _ -> })
-                        }
+                        else -> FeaturesScreen(features, scroll, padding.calculateTopPadding(), padding.calculateBottomPadding(),
+                                searching = false, query = "", onQueryChange = {}, category = "", onCategoryChange = {}, onLeaveSearch = {},
+                                onOpen = { }, onToggle = { _, _ -> })
                     }
                 }
                 if (initial in listOf("picker", "multiple")) {

@@ -41,11 +41,11 @@ internal fun AiHomeScreen(features: List<FeatureUi>, scrollBehavior: ScrollBehav
     XPage(scrollBehavior, topInset = topInset, contentBottomPadding = contentBottomPadding) {
         item(key = "ai_usage") { AiUsageCards(active) }
         val aiFeatures = features.filter { it.kind == FeatureKind.AI }
-        if (aiFeatures.isNotEmpty()) group(title = "聊天助手") {
+        if (aiFeatures.isNotEmpty()) group(title = "AI") {
             aiFeatures.forEach { feature -> FeatureRow(feature, onOpen = onOpen, onToggle = onToggle) }
+            XArrowRow("AI 接口", "对话模型的地址、密钥与 User-Agent", icon = XIcons.Settings, onClick = onOpenSettings)
         }
-        group(title = "服务与接口") {
-            if (aiFeatures.isNotEmpty()) XArrowRow("AI 接口", "管理模型、服务地址与密钥", icon = XIcons.Settings, onClick = onOpenSettings)
+        group(title = "接口") {
             val api = features.firstOrNull { it.kind == FeatureKind.API }
             if (api != null) FeatureRow(api, onOpen = { onOpenApi() }, onToggle = onToggle)
             else XArrowRow("接口", "地址、参数与密钥，返回内容自动解析", icon = XIcons.Link, onClick = onOpenApi)
@@ -105,8 +105,10 @@ internal fun AiFeatureScreen(
         })
     }) {
         unavailableNotice(feature, "所需接口尚未就绪")
-        featureMaster(feature, checked = enabled, enabled = feature.switchEnabled && !operation.busy,
-                onChange = { enabled = it })
+        group(title = "功能") {
+            XSwitchRow(feature.title, feature.summary, icon = feature.listIcon(), checked = enabled,
+                    enabled = feature.switchEnabled && !operation.busy, onCheckedChange = { enabled = it })
+        }
         if (reply) {
             group(title = "回复设置") {
                 XArrowRow("回复对象", "已选 ${recipients.size} 个好友或群聊", icon = XIcons.Members,

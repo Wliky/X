@@ -16,8 +16,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.SaveableStateHolder
@@ -45,6 +43,7 @@ import com.x.ui.components.XArrowSwitchRow
 import com.x.ui.components.XArrowRow
 import com.x.ui.components.XBackButton
 import com.x.ui.components.XPage
+import com.x.ui.components.XSwitchRow
 import com.x.ui.components.XTopBar
 import com.x.ui.components.group
 import kotlinx.coroutines.CoroutineScope
@@ -151,9 +150,6 @@ internal fun XApp(
     val navController = rememberNavController<XNavRoute>(XNavRoute.Main)
     val items = remember(data.hostId) { navItems(data.hostId) }
     val pagerState = rememberPagerState(pageCount = { items.size })
-    var searching by rememberSaveable { mutableStateOf(false) }
-    val inFeatures = items.getOrNull(pagerState.currentPage)?.tab == TAB_FEATURES
-    LaunchedEffect(inFeatures) { if (!inFeatures) searching = false }
     val scope = rememberCoroutineScope()
 
     fun openDetail(route: String) {
@@ -186,12 +182,8 @@ internal fun XApp(
     }
 
     SideEffect {
-        onBackState(navController.backStack.size == 1 && !searching) {
-            when {
-                navController.backStack.size > 1 -> navController.pop()
-                searching -> searching = false
-                else -> onClose()
-            }
+        onBackState(navController.backStack.size == 1) {
+            if (navController.backStack.size > 1) navController.pop() else onClose()
         }
     }
 
@@ -236,7 +228,6 @@ internal fun XApp(
                         }
                 ) { padding ->
                     MainTabs(
-                            searching = searching, onSearchChange = { searching = it },
                             items = items,
                             pagerState = pagerState,
                             pageStates = pageStates,
@@ -328,7 +319,6 @@ internal fun XApp(
 
 @Composable
 private fun MainTabs(
-        searching: Boolean, onSearchChange: (Boolean) -> Unit,
         items: List<XNavItem>,
         pagerState: PagerState,
         pageStates: SaveableStateHolder,
@@ -405,10 +395,11 @@ private fun MainTabs(
                     )
                 }
             } else if (item.tab == TAB_FEATURES) {
-                FeaturesScreen(
-                        features = features, scrollBehavior = featuresScrollBehavior,
-                        title = item.label, contentBottomPadding = contentBottomPadding,
-                        searching = searching, onSearchChange = onSearchChange,
+                FeaturesPage(
+                        title = item.label,
+                        features = features,
+                        scrollBehavior = featuresScrollBehavior,
+                        contentBottomPadding = contentBottomPadding,
                         onOpen = { onOpenDetail(FEATURE_PREFIX + it.id) },
                         onToggle = onToggleFeature
                 )
@@ -851,9 +842,6 @@ private fun FeatureDetailContent(
         FeatureKind.MOMENTS_SOURCE -> MomentsSourceDetailScreen(
                 moments, feature, onToggleFeature, onUpdateText, scrollBehavior, topInset, contentBottomPadding, onBack
         )
-        FeatureKind.GROUP_ACTIVITY -> GroupActivityScreen(
-                chat, feature, onToggleFeature, onUpdateText, scrollBehavior, topInset, contentBottomPadding, onBack
-        )
         FeatureKind.REPEAT_MESSAGE -> RepeatMessageDetailScreen(
                 chat, feature, onToggleFeature, onUpdateFlag, scrollBehavior, topInset, contentBottomPadding
         )
@@ -980,8 +968,16 @@ private fun GenericFeatureDetailScreen(
 ) {
     XPage(scrollBehavior, topInset = topInset, contentBottomPadding = contentBottomPadding) {
         unavailableNotice(feature, "当前宿主版本不支持该功能。")
-        featureMaster(feature, if (feature.locked) "必开功能，不能关闭" else feature.listSummary(), enabled = feature.switchEnabled && !feature.locked,
-                onChange = onToggle)
+        group(title = "开关") {
+            XSwitchRow(
+                    title = feature.title,
+                    icon = feature.listIcon(),
+                    summary = if (feature.locked) "必开功能，不能关闭" else feature.listSummary(),
+                    checked = feature.enabled,
+                    enabled = feature.switchEnabled && !feature.locked,
+                    onCheckedChange = onToggle
+            )
+        }
         featureFooter(feature)
     }
 }

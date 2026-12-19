@@ -9,14 +9,6 @@ import java.util.WeakHashMap
 internal object ChatFooterBinding {
     private val rooms = WeakHashMap<Any, String>()
 
-    @Volatile private var observer: ((String) -> Unit)? = null
-
-    fun subscribe(context: FeatureContext, callback: (String) -> Unit) {
-        install(context)
-        observer = callback
-        context.hooks.onRollback { if (observer === callback) observer = null }
-    }
-
     fun install(context: FeatureContext) {
         val method = requireNotNull(context.target("ai_chat_talker"))
         context.hooks.shared("wechat.chat_footer_room") { hooks ->
@@ -26,7 +18,6 @@ internal object ChatFooterBinding {
                 chain.getThisObject()?.let { footer ->
                     val room = chain.getArgs().firstOrNull() as? String ?: ""
                     synchronized(rooms) { rooms[footer] = room }
-                    observer?.let { callback -> runCatching { callback(room) } }
                 }
                 result
             }, "x.chat.footer_room")

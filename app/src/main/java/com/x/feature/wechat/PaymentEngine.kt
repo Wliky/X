@@ -21,7 +21,7 @@ import java.util.concurrent.ScheduledFuture
 internal data class PaymentTask(val owner: String, val id: String, val talker: String, val sender: String,
                                 val arrived: Long, val arrivalLag: Long?, val epoch: Long)
 
-/** 红包与转账共用的延迟、队列等待、回调关联与统计。 */
+/** 钱包分组共用的延迟、队列等待、回调关联与统计。 */
 internal class PaymentEngine(private val context: FeatureContext, private val spec: FeatureSpec, private val kind: PaymentKind) {
     private val app = requireNotNull(context.appContext)
     private val ledger = PaymentLedger(app)

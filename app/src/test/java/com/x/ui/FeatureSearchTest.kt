@@ -44,12 +44,6 @@ class FeatureSearchTest {
         assertTrue(feature.matchesSearch("朋友圈"))
     }
 
-    @Test fun visibleSectionTitleMatchesSearch() {
-        val group = feature.copy(id = "group_activity", title = "群成员动态", group = FeatureGroup.OTHER)
-        assertTrue(group.matchesSearch("好友与群聊 群成员"))
-        assertFalse(group.matchesSearch("设备与登录"))
-    }
-
     @Test
     fun requiresEverySearchTermAndAllowsBlankQuery() {
         assertFalse(feature.matchesSearch("点赞 语音"))
@@ -119,6 +113,16 @@ class FeatureSearchTest {
     fun aiFeaturesStayOffTheGeneralFeatureTab() {
         assertTrue(feature.onFeatureTab())
         assertFalse(feature.copy(kind = FeatureKind.AI, group = FeatureGroup.AI).onFeatureTab())
+    }
+
+    @Test
+    fun sectionTitlesGroupByUseAndAreSearchable() {
+        val emoji = feature.copy(id = "emoji_save", title = "表情保存", group = FeatureGroup.CHAT)
+        val chat = feature.copy(id = "plain_chat", title = "聊天消息", group = FeatureGroup.CHAT)
+        assertEquals("语音与图片", emoji.sectionTitle())
+        assertEquals("聊天消息", chat.sectionTitle())
+        assertEquals(listOf("emoji_save"), FeatureSearch(listOf(emoji, chat)).find("语音与图片").map { it.id })
+        assertEquals(listOf("emoji_save", "plain_chat"), FeatureSearch(listOf(emoji, chat)).find("聊天").map { it.id })
     }
 
     @Test

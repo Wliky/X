@@ -7,9 +7,11 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -37,10 +39,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -80,6 +84,9 @@ import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 
@@ -166,7 +173,7 @@ internal fun XBottomBar(
     }
 }
 
-/** Miuix 原生搜索框：带搜索图标与清除按钮，展开状态由调用方维护。 */
+/** Miuix 原生搜索框：带搜索图标与清除按钮，展开状态由调用方维护，失焦、收起键盘或返回时折叠。 */
 @Composable
 internal fun XSearchInput(
         query: String,
@@ -174,16 +181,53 @@ internal fun XSearchInput(
         label: String = "搜索",
         expanded: Boolean,
         onExpandedChange: (Boolean) -> Unit,
-        onSearch: (String) -> Unit = {}
+        onSearch: (String) -> Unit = {},
+        collapseOnFocusLost: Boolean = true,
+        modifier: Modifier = Modifier
 ) {
+    val focusManager = LocalFocusManager.current
+    var collapseRequested by remember { mutableStateOf(false) }
+    LaunchedEffect(expanded) { if (expanded) collapseRequested = false }
+    val collapse = {
+        if (expanded && !collapseRequested) {
+            collapseRequested = true
+            focusManager.clearFocus()
+            onExpandedChange(false)
+        }
+    }
+    val navigationState = rememberNavigationEventState(NavigationEventInfo.None)
+    NavigationBackHandler(
+            state = navigationState,
+            isBackEnabled = expanded,
+            onBackCompleted = { collapse() }
+    )
+    val imeVisible = WindowInsets.isImeVisible
+    var imeShown by remember { mutableStateOf(false) }
+    LaunchedEffect(imeVisible) {
+        if (imeVisible) {
+            imeShown = true
+        } else if (imeShown) {
+            imeShown = false
+            collapse()
+        }
+    }
+    var focusedOnce by remember { mutableStateOf(false) }
     InputField(
             query = query,
-            onQueryChange = onQueryChange,
+            onQueryChange = { value -> if (value.isNotEmpty() || expanded) onQueryChange(value) },
             label = label,
             color = MiuixTheme.colorScheme.secondaryContainer,
             expanded = expanded,
-            onExpandedChange = onExpandedChange,
-            onSearch = onSearch
+            onExpandedChange = { value -> if (value) onExpandedChange(true) else collapse() },
+            onSearch = onSearch,
+            modifier = modifier.onFocusChanged { state ->
+                if (state.isFocused) {
+                    focusedOnce = true
+                } else if (focusedOnce) {
+                    focusedOnce = false
+                    if (collapseOnFocusLost) collapse()
+                }
+            }
     )
 }
 
@@ -343,14 +387,13 @@ internal fun XArrowSwitchRow(
     val direction = LocalLayoutDirection.current
     val startAction: (@Composable () -> Unit)? = if (icon != null) { { XPreferenceIcon(icon) } } else null
     BasicComponent(
-            title = title, summary = summary,
             onClick = onClick,
             startAction = startAction,
             endActions = {
                 Switch(
                         checked = checked,
                         onCheckedChange = onCheckedChange,
-                        modifier = Modifier.padding(end = 12.dp).semantics {
+                        modifier = Modifier.padding(end = 16.dp).semantics {
                             contentDescription = "$title 开关"
                         },
                         enabled = switchEnabled
@@ -366,7 +409,21 @@ internal fun XArrowSwitchRow(
                                 .graphicsLayer { scaleX = if (direction == LayoutDirection.Rtl) -1f else 1f }
                 )
             }
-    )
+    ) {
+        Text(
+                text = title,
+                style = MiuixTheme.textStyles.headline1,
+                fontWeight = FontWeight.Medium,
+                color = MiuixTheme.colorScheme.onBackground
+        )
+        Text(
+                text = summary,
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+        )
+    }
 }
 
 /** 带语义图标的设置开关。 */
@@ -410,7 +467,7 @@ internal fun XPreferenceIcon(icon: ImageVector, enabled: Boolean = true) {
             contentDescription = null,
             tint = if (enabled) MiuixTheme.colorScheme.onSurface
                     else MiuixTheme.colorScheme.disabledOnSurface,
-            modifier = Modifier.padding(end = 12.dp).size(22.dp)
+            modifier = Modifier.padding(end = 8.dp).size(24.dp)
     )
 }
 

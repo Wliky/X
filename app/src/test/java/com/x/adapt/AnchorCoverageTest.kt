@@ -162,7 +162,7 @@ class AnchorCoverageTest {
         val REFLECTION_ONLY = setOf("message_storage", "message_update", "service_locator")
 
         /** 微信规则集规模下限；新增或删除目标时同步调整。 */
-        const val MIN_WECHAT_RULES = 57
+        const val MIN_WECHAT_RULES = 58
 
         /** 能让锚点独立定位的条件；完整形状与派生条件同样能独立成立。 */
         val MATCHABLE = listOf(

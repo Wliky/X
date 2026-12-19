@@ -41,10 +41,6 @@ class HostAiReadTest {
         fun update(table: String, values: ContentValues, where: String, args: Array<String>): Int = error("只读任务不应写入")
         fun query(sql: String, args: Array<String>): Cursor {
             lastSql = sql
-            if (sql.startsWith("SELECT memberlist, roomdata")) {
-                return cursor(roomData[args.single()]?.let { listOf(listOf("self;a", it)) }.orEmpty(), afterRead)
-            }
-            if (sql.startsWith("SELECT nickname FROM rcontact")) return cursor(listOf(listOf("公开昵称")), afterRead)
             if (sql.contains("FROM chatroom WHERE chatroomname=?")) {
                 return cursor(roomData[args.single()]?.let { listOf(listOf(it)) }.orEmpty(), afterRead)
             }
@@ -132,18 +128,6 @@ class HostAiReadTest {
         assertEquals(listOf("a@chatroom"), s.api.aiConversations("self", groupsOnly = true).map { it.id })
         assertTrue(s.db.lastSql.contains("FROM rconversation WHERE username LIKE '%@chatroom'"))
         assertEquals(listOf("a@chatroom", "friend"), s.api.aiConversations("self", contacts = true).map { it.id }.sorted())
-    }
-
-    @Test fun groupQueriesDoNotExposeRemarksOrCarryDataAcrossAccounts() {
-        val s = Setup(nativeNames = true)
-        val group = "current@chatroom"
-        s.db.roomData[group] = byteArrayOf(1, 2)
-        assertEquals("self;a", s.api.groupSnapshot("self", group)?.members)
-        assertEquals("公开昵称", s.api.publicNickname("named"))
-        assertFalse(s.db.lastSql.contains("conRemark"))
-        s.db.afterRead = { s.owner = "other" }
-        assertNull(s.api.groupSnapshot("self", group))
-        assertNull(s.api.groupSnapshot("self", group))
     }
 
     @Test fun `仅使用当前群的邀请信息且不复用旧查询或旧账号`() {

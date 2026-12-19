@@ -103,7 +103,7 @@ private fun HomeSummaryCards(
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         val oneColumn = maxWidth < 340.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
         val cards = listOf(
-                HomeStat("已开启", enabled, total, false, XIcons.Tasks, onOpenFeatures),
+                HomeStat("已开启功能", enabled, total, false, XIcons.Tasks, onOpenFeatures),
                 HomeStat("暂不可用", unavailable, null, unavailable > 0, XIcons.Warning, onOpenUnavailable)
         )
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -138,7 +138,28 @@ private fun HomeStatCard(stat: HomeStat, modifier: Modifier) {
             pressFeedbackType = PressFeedbackType.Tilt
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            StatCardHeader(stat.title, stat.icon)
+            Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                        imageVector = stat.icon,
+                        contentDescription = null,
+                        tint = colors.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(end = 6.dp).size(16.dp)
+                )
+                Text(
+                        text = stat.title,
+                        style = MiuixTheme.textStyles.footnote1,
+                        fontWeight = FontWeight.Medium,
+                        color = colors.onSurfaceVariantSummary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                )
+                HomeArrow()
+            }
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(
                         text = stat.count.toString(),
@@ -183,13 +204,11 @@ private fun AdaptationRows(snapshot: DiagnosticsSnapshot?) {
 }
 
 @Composable
-internal fun StatCardHeader(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
-    val colors = MiuixTheme.colorScheme
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, Modifier.padding(end = 6.dp).size(16.dp), tint = colors.onSurfaceVariantSummary)
-        Text(title, style = MiuixTheme.textStyles.footnote1, fontWeight = FontWeight.Medium,
-                color = colors.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f))
-        Icon(XIcons.ArrowRight, null, Modifier.size(16.dp), tint = colors.onSurfaceVariantActions)
-    }
+private fun HomeArrow() {
+    Icon(
+            imageVector = XIcons.ArrowRight,
+            contentDescription = null,
+            tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
+            modifier = Modifier.size(16.dp)
+    )
 }

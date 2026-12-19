@@ -99,10 +99,10 @@ internal fun AiConfigScreen(
     XPage(scrollBehavior, topInset = topInset, contentBottomPadding = contentBottomPadding,
             bottomBar = { XBottomBar("保存设置", enabled = !busy, onPrimary = ::save) }) {
         group(title = "当前服务") {
-            XArrowRow("选中服务", summary = "保存后切换服务，切换时保留各服务的模型选择", icon = XIcons.Settings,
+            XArrowRow("默认服务", summary = "保存后切换服务，切换时保留各服务的模型选择", icon = XIcons.Settings,
                     value = active?.name ?: "尚未添加",
                     enabled = !busy && profiles.isNotEmpty(), onClick = {
-                dialogs.choose("选中服务",
+                dialogs.choose("默认服务",
                         profiles.map { XChoiceOverlay.Choice(it.id, it.name, "${it.kind.title} · ${it.models.size} 个模型") },
                         active?.id.orEmpty()) { selectProfile(it) }
             })
@@ -129,7 +129,7 @@ internal fun AiConfigScreen(
             selections().forEach { profile ->
                 XArrowRow(profile.name, icon = XIcons.Settings,
                         summary = "${profile.models.size} 个模型 · 当前模型 ${profile.defaultModelId.ifBlank { "尚未选择" }}",
-                        value = if (profile.id == active?.id) "当前使用" else null,
+                        value = if (profile.id == active?.id) "默认" else null,
                         enabled = !busy) { onOpenService(profile.id) }
             }
             XArrowRow("添加服务", "填写地址与密钥，获取模型后保存", icon = XIcons.AddCircle,

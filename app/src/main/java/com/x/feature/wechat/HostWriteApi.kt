@@ -666,45 +666,6 @@ class HostWriteApi internal constructor(private val context: FeatureContext,
         return name
     }
 
-    /** 只缓存群资料查询所需的反射信息，数据库实例随当前账号重新获取。 */
-    private var groupQuery: Pair<Field, Method>? = null
-
-    private fun groupCursor(sql: String, id: String): android.database.Cursor? {
-        val store = if (storageProvider == null) resolveStorageByLocator() else storageProvider.invoke()
-        if (store == null) return null
-        val cached = groupQuery?.takeIf { it.first.declaringClass.isInstance(store) }
-        val (field, query) = cached ?: run {
-            val field = databaseField(store)?.field ?: return null
-            val query = findDbQuery(field.type) ?: return null
-            (field to query).also { groupQuery = it }
-        }
-        val database = field.get(store) ?: return null
-        return query.invoke(database, sql, arrayOf(id)) as? android.database.Cursor
-    }
-
-    @Synchronized
-    internal fun groupSnapshot(account: String, room: String): GroupActivity.Source? {
-        require(account.isNotBlank() && ProfilePageLogic.isRoom(room))
-        if (editAccount() != account) return null
-        val cursor = groupCursor("SELECT memberlist, roomdata FROM chatroom WHERE chatroomname=? LIMIT 1", room)
-                ?: return null
-        val source = cursor.use {
-            if (!it.moveToFirst() || it.isNull(0) || it.isNull(1)) return null
-            GroupActivity.Source(it.getString(0), it.getBlob(1))
-        }
-        return source.takeIf { editAccount() == account }
-    }
-
-    /** 群内公开提示只使用昵称，排除本机备注。 */
-    @Synchronized
-    internal fun publicNickname(member: String): String {
-        val cursor = groupCursor("SELECT nickname FROM rcontact WHERE username=? LIMIT 1", member) ?: return ""
-        return cursor.use {
-            if (it.moveToFirst()) WeChatNames.clean(it.getString(0).orEmpty()).takeUnless { name -> name == member }.orEmpty()
-            else ""
-        }
-    }
-
     /** 当前群成员的邀请人。 */
     @Synchronized
     internal fun groupMemberInviter(account: String, room: String, member: String): GroupMemberInviter.Inviter {

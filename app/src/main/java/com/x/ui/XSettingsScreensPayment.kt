@@ -15,7 +15,7 @@ import com.x.host.SelfAccount
 import com.x.ui.components.*
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 
-/** 红包与转账共用的名单、延迟及成功收款统计设置。 */
+/** 钱包分组共用的名单、延迟及成功收款统计设置。 */
 @Composable
 internal fun PaymentFeatureDetailScreen(tools: ToolsUi, feature: FeatureUi,
         onToggleFeature: (String, Boolean) -> Unit, onUpdateText: (String, String) -> Unit,
@@ -57,7 +57,10 @@ internal fun PaymentFeatureDetailScreen(tools: ToolsUi, feature: FeatureUi,
     }
     fun choose(white: Boolean) {
         val selected = if (white) whitelist else blacklist
-        dialogs.chooseContacts(if (white) "白名单" else "黑名单", conversations, selected) {
+        val choices = conversations.map { it.choice() } + (selected - conversations.map { it.id }.toSet()).map {
+            XChoiceOverlay.Choice(it, it, "当前通讯录不可用，可取消选择", if (it.endsWith("@chatroom")) "群聊" else "好友")
+        }
+        dialogs.selectMany(if (white) "白名单" else "黑名单", choices, selected, limit = 200) {
             if (white) whitelist = it else blacklist = it
         }
     }
@@ -75,7 +78,10 @@ internal fun PaymentFeatureDetailScreen(tools: ToolsUi, feature: FeatureUi,
         })
     }) {
         unavailableNotice(feature, "当前微信版本缺少后台支付处理接口。")
-        featureMaster(feature, checked = enabled, onChange = { enabled = it })
+        group {
+            XSwitchRow(feature.title, feature.summary, icon = feature.listIcon(), checked = enabled,
+                    enabled = feature.switchEnabled, onCheckedChange = { enabled = it })
+        }
         group(title = "名单过滤") {
             XDropdownRow("过滤方式", items = modes, selectedIndex = mode.toIntOrNull()?.coerceIn(0, 2) ?: 0,
                     enabled = controlsEnabled, onSelectedIndexChange = { mode = it.toString() })

@@ -207,7 +207,7 @@ class AntiRevokeTest {
         val spec = FeatureRegistry.find("anti_revoke")
         assertTrue(spec != null)
         assertEquals("防撤回", spec?.label)
-        assertEquals(44, FeatureRegistry.of("wechat").size)
+        assertEquals(43, FeatureRegistry.of("wechat").size)
         assertTrue(FeatureRegistry.find("block_typing_report") != null)
         assertTrue(FeatureRegistry.find("fake_voice_duration") != null)
         assertTrue(FeatureRegistry.find("remove_moments_ads") != null)

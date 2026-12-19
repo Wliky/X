@@ -15,14 +15,25 @@ internal data class ChangelogItem(
 
 internal val changelogEntries = listOf(
         ChangelogEntry(
+                version = "2.3.0",
+                title = "消息时间与搜索优化",
+                summary = "消息时间直接绘制，功能搜索更简洁。",
+                changes = listOf(
+                        ChangelogItem("功能页搜索", "搜索图标位于功能页顶栏，点击后分类标签平滑切换为页面顶部的搜索框，输入即在当前页显示全部匹配功能；离开搜索恢复原分类并可正常切换标签，切换页面后保留搜索状态。"),
+                        ChangelogItem("功能分组", "「支付」分组更名为「钱包」。"),
+                        ChangelogItem("服务设置", "「选中服务」改为「默认服务」，当前服务标记统一为「默认」。"),
+                        ChangelogItem("消息时间", "微信和 QQ 消息时间改为直接绘制，减少进入聊天和滚动时的刷新。"),
+                        ChangelogItem("组件样式", "用量进度条、分割线和功能图标统一使用官方组件样式。")
+                )
+        ),
+        ChangelogEntry(
                 version = "2.2.0",
                 title = "自动适配与回复设置",
                 summary = "更新后自动复查，优化自动回复。",
                 changes = listOf(
                         ChangelogItem("自动适配", "宿主更新后自动复查，显示最近检查与通过时间，完整扫描失败时保留可用缓存，首页显示上次适配方式。"),
                         ChangelogItem("运行状态", "首页汇总异常功能，优先列出已开启项，标明未开启项和待重启状态。"),
-                        ChangelogItem("设置界面", "功能页固定分类，标题栏可按分组和关键词搜索，统一详情页开关，智能页顶部显示用量总览。"),
-                        ChangelogItem("群成员动态", "按群提醒昵称变化和退群，确认变化后提示，本机提示与本人发送可分别选群、编辑模板。"),
+                        ChangelogItem("设置界面", "统一单选、滑杆和能力图标，功能页默认按分组展示并优化搜索与开关计数。"),
                         ChangelogItem("消息时间", "微信和 QQ 消息时间贴近头像，保持头像大小与设定字号，统一短消息留白，减少进入聊天时的闪烁。"),
                         ChangelogItem("朋友圈小尾巴", "支持搜索应用预设和自定义来源，清空名称和应用 ID 后显示「未设置」。"),
                         ChangelogItem("引用复读", "滑动引用后直接显示原生引用内容，松手平滑回位。"),

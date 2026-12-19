@@ -47,9 +47,7 @@ internal fun XSelectionContent(
     var draft by remember { mutableStateOf(selected.intersect(options.map { it.id }.toSet())) }
     var warning by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("全部") }
-    val categorized = remember(options) {
-        options.any { it.group == "好友" } && options.any { it.group == "群聊" }
-    }
+    val categorized = remember(options) { options.any { it.group == "好友" || it.group == "群聊" } }
     val keyboard = LocalSoftwareKeyboardController.current
     val listState = rememberLazyListState()
     val results = remember(query, options, category) { filterChoices(options, query, category) }

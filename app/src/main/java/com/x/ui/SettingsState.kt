@@ -211,7 +211,6 @@ internal class SettingsState(
     }
 
     private fun appearanceFeature(key: String): String? = when {
-        key == XSettings.KEY_GROUP_ACTIVITY -> WeChatFeatures.GROUP_ACTIVITY.id
         key.startsWith(MESSAGE_TIME_KEY_PREFIX) -> messageTimeSpec()?.id
         key.startsWith(MOMENTS_DETAIL_KEY_PREFIX) -> WeChatFeatures.MOMENTS_BOTTOM_DETAIL.id
         key.startsWith(XConfig.KEY_ANTI_REVOKE) -> antiRevokeSpec()?.id
@@ -595,7 +594,6 @@ internal class SettingsState(
                 spec.id == WeChatFeatures.AUTO_RED_PACKET.id ||
                         spec.id == WeChatFeatures.AUTO_RECEIVE_TRANSFER.id -> FeatureKind.PAYMENT
                 spec == WeChatFeatures.MOMENTS_SOURCE -> FeatureKind.MOMENTS_SOURCE
-                spec.id == WeChatFeatures.GROUP_ACTIVITY.id -> FeatureKind.GROUP_ACTIVITY
                 spec.id == WeChatFeatures.REPEAT_MESSAGE.id -> FeatureKind.REPEAT_MESSAGE
                 spec.id == WeChatFeatures.VOICE_FORWARD.id -> FeatureKind.VOICE_FORWARD
                 spec.id == WeChatFeatures.FAKE_VOICE_DURATION.id -> FeatureKind.FAKE_VOICE_DURATION
@@ -633,7 +631,6 @@ internal class SettingsState(
     }
 
     private fun applyText(current: ChatUi, key: String, value: String): ChatUi = when (key) {
-        XSettings.KEY_GROUP_ACTIVITY -> current.copy(groupActivity = value)
         XSettings.KEY_ANTI_REVOKE_NOTICE_TEXT -> current.copy(noticeText = value)
         XSettings.KEY_ANTI_REVOKE_TIME_FORMAT -> current.copy(noticeTimeFormat = value)
         XSettings.KEY_TIME_POSITION -> current.copy(timePosition = value)
@@ -909,7 +906,6 @@ internal class SettingsState(
                 antiRevokeEnabled = antiRevokeSpec()?.let { spec ->
                     featureStates[spec.id] ?: spec.defaultEnabled
                 } ?: false,
-                groupActivity = preferences.getString(XSettings.KEY_GROUP_ACTIVITY, "").orEmpty(),
                 swipeQuote = preferences.getBoolean(XSettings.KEY_SWIPE_QUOTE, false),
                 swipeRepeat = preferences.getBoolean(XSettings.KEY_SWIPE_REPEAT, false),
                 chatVoiceForwardEnabled = preferences.getBoolean(

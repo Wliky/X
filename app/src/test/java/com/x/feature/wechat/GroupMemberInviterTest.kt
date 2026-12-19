@@ -53,26 +53,4 @@ class GroupMemberInviterTest {
             GroupMemberInviter.resolve(broken, "a") { error("不应读取相邻记录") }
         }
     }
-
-    @Test fun snapshotRequiresCompleteMembershipAndCurrentAccount() {
-        val data = member("self") + member("a", nickname = "甲")
-        val expected = mapOf("self" to "", "a" to "甲")
-        assertEquals(expected, GroupActivity.snapshot("self", "a;self;", data))
-        assertNull(GroupActivity.snapshot("other", "a;self", data))
-        assertNull(GroupActivity.snapshot("self", "a;self;b", data))
-        assertNull(GroupActivity.snapshot("self", "a;self", data + member("a")))
-    }
-
-    @Test fun groupNoticesOnlyCompareStableMembersAndConfirmedDepartures() {
-        val before = mapOf("self" to "", "a" to "甲", "b" to "乙")
-        val after = mapOf("self" to "我", "a" to "新名", "c" to "丙")
-        assertTrue(GroupActivity.changes(null, before, "self").isEmpty())
-        assertTrue(GroupActivity.changes(before, before, "self").isEmpty())
-        assertTrue(GroupActivity.changes(before, after - "self", "self").isEmpty())
-        val result = GroupActivity.changes(before, after, "self").map { it.event }
-        assertEquals(listOf(GroupNotice.RENAME, GroupNotice.LEAVE), result)
-        assertTrue(GroupActivity.changes(before + mapOf("c" to "", "d" to ""),
-                mapOf("self" to ""), "self").isEmpty())
-        assertEquals(GroupNotice.RENAME, GroupActivity.Change("a", "甲", "").event)
-    }
 }

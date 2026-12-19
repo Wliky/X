@@ -67,8 +67,15 @@ internal fun MomentsBottomDetailScreen(
 
     }) {
         unavailableNotice(feature, "当前宿主版本里没有找到朋友圈时间的显示位置。")
-        featureMaster(feature, "把「几分钟前」换成具体时间", checked = enabled,
-                onChange = { enabled = it }) {
+        group(title = "开关") {
+            XSwitchRow(
+                    title = feature.title,
+                    summary = "把「几分钟前」换成具体时间",
+                    icon = feature.listIcon(),
+                    checked = enabled,
+                    enabled = available,
+                    onCheckedChange = { enabled = it }
+            )
             XSwitchRow(
                     title = "隐藏可见范围图标",
                     icon = XIcons.Hide,
@@ -121,11 +128,20 @@ internal fun SnsAntiRecallDetailScreen(
         topInset: Dp,
         contentBottomPadding: Dp
 ) {
+    val available = feature.switchEnabled
 
     XPage(scrollBehavior, topInset = topInset, contentBottomPadding = contentBottomPadding) {
         unavailableNotice(feature, "当前宿主版本里没有找到朋友圈数据的读写位置。")
-        featureMaster(feature, "被删的动态仍留在本机，时间线与个人主页都继续显示", checked = moments.antiRecallEnabled,
-                onChange = { onToggleFeature(feature.id, it) })
+        group(title = "开关") {
+            XSwitchRow(
+                    title = feature.title,
+                    summary = "被删的动态仍留在本机，时间线与个人主页都继续显示",
+                    icon = feature.listIcon(),
+                    checked = moments.antiRecallEnabled,
+                    enabled = available,
+                    onCheckedChange = { onToggleFeature(WeChatFeatures.SNS_ANTI_RECALL.id, it) }
+            )
+        }
         featureFooter(feature)
     }
 }
@@ -139,15 +155,24 @@ internal fun SnsFakeDetailScreen(
         contentBottomPadding: Dp
 ) {
     val likePage = feature.id == WeChatFeatures.FAKE_SNS_LIKE.id
+    val available = feature.switchEnabled
 
     XPage(scrollBehavior, topInset = topInset, contentBottomPadding = contentBottomPadding) {
         unavailableNotice(feature, "当前宿主版本里没有找到朋友圈数据或长按菜单。")
-        featureMaster(feature, if (likePage) {
-                "长按动态多一项「伪集赞」，弹窗里选人数（5/10/20/50）生成"
-            } else {
-                "长按动态多一项「伪评论」，上面填昵称、下面填评论，一次可加多条"
-            },
-                onChange = { onToggleFeature(feature.id, it) })
+        group(title = "开关") {
+            XSwitchRow(
+                    title = feature.title,
+                    summary = if (likePage) {
+                        "长按动态多一项「伪集赞」，弹窗里选人数（5/10/20/50）生成"
+                    } else {
+                        "长按动态多一项「伪评论」，上面填昵称、下面填评论，一次可加多条"
+                    },
+                    icon = feature.listIcon(),
+                    checked = feature.enabled,
+                    enabled = available,
+                    onCheckedChange = { onToggleFeature(feature.id, it) }
+            )
+        }
         featureFooter(feature)
     }
 }
@@ -175,7 +200,9 @@ internal fun MomentsSourceDetailScreen(
                 if (enabled != feature.enabled) onToggle(feature.id, enabled)
             }) {
         unavailableNotice(feature, "当前微信版本的来源设置入口未就绪。")
-        featureMaster(feature, "发布朋友圈时使用所选应用来源", checked = enabled, onChange = { enabled = it })
+        group(title = "开关") {
+            XSwitchRow(feature.title, "发布朋友圈时使用所选应用来源", feature.listIcon(), enabled, feature.switchEnabled) { enabled = it }
+        }
         group(title = "应用来源") {
             XArrowRow(title = "应用预设", summary = "共 ${SourceLabel.presets.size} 个应用，可搜索选择",
                     value = if (unset) "未设置" else preset?.name ?: "自定义", icon = XIcons.Link,

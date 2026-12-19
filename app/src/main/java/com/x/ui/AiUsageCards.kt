@@ -1,26 +1,27 @@
 package com.x.ui
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -29,7 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalWindowInfo
-import com.x.ai.AiUsageOverview
+import com.x.ai.AiStore
 import com.x.ai.AiUsageDay
 import com.x.ai.AiUsageStore
 import com.x.ai.AiUsageTotals
@@ -37,47 +38,56 @@ import com.x.ui.components.XDialogForm
 import com.x.ui.components.XDialogSingleAction
 import com.x.ui.components.XTextRow
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
+import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.VerticalDivider
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowDialog
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.TimeZone
 
-/** AI 用量总览卡片，点击空白处展开完整明细，点击柱子查看当天明细。 */
+/** AI 页顶部的用量总览卡片，点击空白处展开完整明细，点击柱子查看当天明细。 */
 @Composable
 internal fun AiUsageCards(active: Boolean) {
     val context = LocalContext.current
     val focused = LocalWindowInfo.current.isWindowFocused
     val usage = remember(context) { AiUsageStore(context) }
-    var snapshot by remember(context) { mutableStateOf<AiUsageOverview?>(null) }
+    val ai = remember(context) { AiStore(context) }
+    var snapshot by remember(context) { mutableStateOf<AiUsageSnapshot?>(null) }
     var selectedDay by remember { mutableStateOf<AiUsageDay?>(null) }
     var showDetails by remember { mutableStateOf(false) }
     val operation = remember { AiUiOperation() }
     fun refresh() {
         operation.run("正在读取 AI 用量", block = {
-            usage.overview()
+            AiUsageSnapshot(usage.snapshot(), usage.daily(), ai.profiles().isNotEmpty())
         }) { response ->
             response.onSuccess { snapshot = it }
         }
     }
-    val observing = active && (focused || showDetails)
-    LaunchedEffect(usage, observing) {
-        if (observing) {
+    LaunchedEffect(usage, active, focused, showDetails) {
+        if (active && (focused || showDetails)) {
             try { usage.changes.collect { refresh() } } finally { operation.cancel() }
         }
     }
-    val counts = snapshot?.totals ?: AiUsageTotals()
-    val visibleDaily = snapshot?.daily.orEmpty()
-    val todayUsage = visibleDaily.lastOrNull()
-    val today = remember(todayUsage?.day) {
-        (todayUsage?.let { LocalDate.ofEpochDay(it.day) } ?: LocalDate.now()).dayOfWeek.value - 1
-    }
+    val loaded = snapshot?.takeIf { it.configured }
+    val counts = loaded?.totals ?: AiUsageTotals()
+    val visibleDaily = loaded?.daily.orEmpty()
+    val todayUsage = remember(visibleDaily) { visibleDaily.firstOrNull { it.day == todayIndex() } }
     Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
             onClick = { selectedDay = null; showDetails = true }, showIndication = false,
-            insideMargin = PaddingValues(16.dp)) {
+            insideMargin = PaddingValues(12.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatCardHeader("AI 用量", XIcons.Statistics)
+            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                Text("AI 用量", style = MiuixTheme.textStyles.footnote1, fontWeight = FontWeight.Medium,
+                        maxLines = 1, modifier = Modifier.weight(1f))
+                Icon(XIcons.ArrowRight, null, Modifier.size(12.dp), tint = MiuixTheme.colorScheme.onSurfaceVariantActions)
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalAlignment = Alignment.Bottom) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -87,22 +97,39 @@ internal fun AiUsageCards(active: Boolean) {
                             fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    AiUsageBars(visibleDaily, today, onSelect = {
+                    AiUsageBars(visibleDaily, onSelect = {
                         selectedDay = it
                         showDetails = true
                     },
                             modifier = Modifier.fillMaxWidth().height(28.dp))
-                    AiUsageAxis(today)
+                    AiUsageAxis()
                 }
             }
-            Box(Modifier.fillMaxWidth().height(1.dp)
-                    .background(MiuixTheme.colorScheme.onSurfaceVariantActions.copy(alpha = .16f)))
+            val extra: Pair<String, Long>? = when {
+                (counts.cached ?: 0L) > 0L -> "缓存" to (counts.cached ?: 0L)
+                (counts.reasoning ?: 0L) > 0L -> "推理" to (counts.reasoning ?: 0L)
+                else -> null
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                AiUsageBar("输入", counts.input, ratio(counts.input, counts.total),
+                        MiuixTheme.colorScheme.primary)
+                AiUsageBar("输出", counts.output, ratio(counts.output, counts.total),
+                        MiuixTheme.colorScheme.primary.copy(alpha = .6f))
+                extra?.let { (title, value) ->
+                    AiUsageBar(title, value, ratio(value, counts.total),
+                            MiuixTheme.colorScheme.primary.copy(alpha = .35f))
+                }
+            }
+            HorizontalDivider(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MiuixTheme.colorScheme.onSurfaceVariantActions.copy(alpha = .16f)
+            )
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                AiMetric("平均每次", averageTokens(counts), Modifier.weight(1f))
+                MetricDivider()
                 AiMetric("今日", compactTokens(todayUsage?.tokens ?: 0L), Modifier.weight(1f))
                 MetricDivider()
-                AiMetric("近七天日均", compactTokens(dailyAverage(visibleDaily)), Modifier.weight(1f))
-                MetricDivider()
-                AiMetric("平均每次", averageTokens(counts), Modifier.weight(1f))
+                AiMetric("日均", compactTokens(dailyAverage(visibleDaily)), Modifier.weight(1f))
             }
         }
     }
@@ -136,9 +163,6 @@ internal fun AiUsageCards(active: Boolean) {
                     "其它请求" to "$otherRequests 次",
                     "已上报" to "${counts.reported} 次",
                     "未上报" to "${counts.unreported} 次")
-            AiUsageBar("输入", counts.input, ratio(counts.input, counts.total), MiuixTheme.colorScheme.primary)
-            AiUsageBar("输出", counts.output, ratio(counts.output, counts.total),
-                    MiuixTheme.colorScheme.primary.copy(alpha = .6f))
             AiUsageGrid(items)
             Text("只记录接口实际返回的用量；缓存命中与推理分别包含在输入或输出里，不重复相加。",
                     style = MiuixTheme.textStyles.footnote2,
@@ -146,6 +170,13 @@ internal fun AiUsageCards(active: Boolean) {
         }
     }
 }
+
+/** 用量总计和最近七天的明细。 */
+private data class AiUsageSnapshot(
+        val totals: AiUsageTotals,
+        val daily: List<AiUsageDay>,
+        val configured: Boolean
+)
 
 /** 明细弹窗里的两列键值对，标签靠左、数值靠右，两端与弹窗内容边界对齐。 */
 @Composable
@@ -189,8 +220,10 @@ private fun AiMetric(title: String, value: String, modifier: Modifier = Modifier
 /** 指标之间的竖直细线。 */
 @Composable
 private fun MetricDivider() {
-    Box(Modifier.width(1.dp).height(24.dp)
-            .background(MiuixTheme.colorScheme.onSurfaceVariantActions.copy(alpha = .16f)))
+    VerticalDivider(
+            modifier = Modifier.height(24.dp),
+            color = MiuixTheme.colorScheme.onSurfaceVariantActions.copy(alpha = .16f)
+    )
 }
 
 /** 一行占比进度：左侧名称、中间条形、右侧数值。 */
@@ -202,14 +235,15 @@ private fun AiUsageBar(title: String, value: Long?, share: Float, color: Color, 
         Text(title, style = MiuixTheme.textStyles.footnote1,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 1,
                 modifier = Modifier.width(32.dp))
-        Canvas(Modifier.weight(1f).height(6.dp)) {
-            val radius = CornerRadius(size.height / 2f)
-            drawRoundRect(track, size = size, cornerRadius = radius)
-            if (share > 0f) {
-                val filled = (size.width * share).coerceIn(minOf(size.height, size.width), size.width)
-                drawRoundRect(color, size = Size(filled, size.height), cornerRadius = radius)
-            }
-        }
+        LinearProgressIndicator(
+                progress = { share.coerceIn(0f, 1f) },
+                modifier = Modifier.weight(1f),
+                colors = ProgressIndicatorDefaults.progressIndicatorColors(
+                        foregroundColor = color,
+                        backgroundColor = track
+                ),
+                height = 6.dp
+        )
         Text(compactTokens(value ?: 0L), style = MiuixTheme.textStyles.footnote1,
                 fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.End, modifier = Modifier.width(56.dp))
@@ -218,41 +252,48 @@ private fun AiUsageBar(title: String, value: Long?, share: Float, color: Color, 
 
 /** Token 柱形，按周一至周日固定七列，柱高为当天占峰值的比例，今天那一列用主色，点击有记录的柱子查看当天明细。 */
 @Composable
-private fun AiUsageBars(days: List<AiUsageDay>, today: Int, onSelect: (AiUsageDay) -> Unit, modifier: Modifier = Modifier) {
+private fun AiUsageBars(days: List<AiUsageDay>, onSelect: (AiUsageDay) -> Unit, modifier: Modifier = Modifier) {
     val accent = MiuixTheme.colorScheme.primary
     val idle = MiuixTheme.colorScheme.onSurfaceVariantActions.copy(alpha = .2f)
-    val columns = remember(days) {
-        val byColumn = days.associateBy { LocalDate.ofEpochDay(it.day).dayOfWeek.value - 1 }
-        List(WEEKDAYS.length) { byColumn[it] }
-    }
-    val select = rememberUpdatedState(onSelect)
-    Canvas(modifier.semantics { contentDescription = "AI 用量趋势，点击柱子查看当天明细" }
-            .pointerInput(columns) {
-                detectTapGestures { offset ->
-                    if (size.width <= 0) return@detectTapGestures
-                    val index = (offset.x / size.width * WEEKDAYS.length).toInt()
-                            .coerceIn(0, WEEKDAYS.lastIndex)
-                    columns[index]?.let { select.value(it) }
-                }
-            }) {
-        val maximum = (columns.maxOfOrNull { it?.tokens ?: 0L } ?: 0L).coerceAtLeast(1L)
-        val slot = size.width / WEEKDAYS.length
-        val bar = minOf(slot * .42f, 14.dp.toPx())
-        val floor = minOf(3.dp.toPx(), size.height)
+    val columns = remember(days) { sevenDays(days) }
+    val today = todayColumn()
+    val maximum = (columns.maxOfOrNull { it?.tokens ?: 0L } ?: 0L).coerceAtLeast(1L)
+    Row(
+            modifier = modifier.semantics { contentDescription = "AI 用量趋势，点击柱子查看当天明细" },
+            verticalAlignment = Alignment.Bottom
+    ) {
         columns.forEachIndexed { index, day ->
-            val value = day?.tokens ?: 0L
-            val height = if (value <= 0L) floor
-            else (size.height * (value.toFloat() / maximum)).coerceIn(floor, size.height)
-            val color = if (index == today) accent else idle
-            drawRoundRect(color, topLeft = Offset(slot * index + (slot - bar) / 2f, size.height - height),
-                    size = Size(bar, height), cornerRadius = CornerRadius(bar / 2f))
+            val interaction = remember { MutableInteractionSource() }
+            BoxWithConstraints(
+                    modifier = Modifier.weight(1f).fillMaxHeight().clickable(
+                            interactionSource = interaction,
+                            indication = null,
+                            enabled = day != null
+                    ) { day?.let(onSelect) },
+                    contentAlignment = Alignment.BottomCenter
+            ) {
+                val value = day?.tokens ?: 0L
+                val floor = minOf(3.dp, maxHeight)
+                val fraction = if (value <= 0L) 0f
+                else (value.toFloat() / maximum).coerceIn(0f, 1f)
+                val barHeight = if (fraction <= 0f) floor
+                else (maxHeight * fraction).coerceIn(floor, maxHeight)
+                val barWidth = minOf(maxWidth * .42f, 14.dp)
+                val color = if (index == today) accent else idle
+                Box(
+                        modifier = Modifier.width(barWidth).height(barHeight)
+                                .clip(RoundedCornerShape(percent = 50))
+                                .background(color)
+                )
+            }
         }
     }
 }
 
 /** 柱形图下方的一周单字，按周一至周日固定排列，今天那一格写作「今」并用主色。 */
 @Composable
-private fun AiUsageAxis(today: Int) {
+private fun AiUsageAxis() {
+    val today = todayColumn()
     Row(Modifier.fillMaxWidth()) {
         WEEKDAYS.forEachIndexed { index, label ->
             Text(if (index == today) "今" else label.toString(), style = MiuixTheme.textStyles.footnote2,
@@ -267,6 +308,25 @@ private fun AiUsageAxis(today: Int) {
 /** 用量日期标题。 */
 private fun dayTitle(day: Long): String =
         LocalDate.ofEpochDay(day).format(DateTimeFormatter.ofPattern("M月d日", Locale.CHINA))
+
+/** 最近七天的用量，按周一至周日固定排列；没有记录的日子为 null。 */
+private fun sevenDays(days: List<AiUsageDay>): List<AiUsageDay?> {
+    val today = todayIndex()
+    val column = todayColumn()
+    val byDay = days.associateBy { it.day }
+    return List(WEEKDAYS.length) { index ->
+        byDay[today - ((column - index + WEEKDAYS.length) % WEEKDAYS.length).toLong()]
+    }
+}
+
+/** 今天在周一至周日七列中的下标。 */
+private fun todayColumn(): Int = LocalDate.ofEpochDay(todayIndex()).dayOfWeek.value - 1
+
+/** 今天在用量账本里的日序号。 */
+private fun todayIndex(): Long {
+    val now = System.currentTimeMillis()
+    return (now + TimeZone.getDefault().getOffset(now)) / 86_400_000L
+}
 
 /** 周一到周日的单字。 */
 private const val WEEKDAYS = "一二三四五六日"

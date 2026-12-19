@@ -77,8 +77,15 @@ internal fun AntiRevokeDetailScreen(
         }
     }) {
         unavailableNotice(feature, "当前宿主版本里没有找到拦截撤回所需的接口。")
-        featureMaster(feature, "撤回的消息不删除，包括自己发的；关闭后恢复宿主原样", checked = antiRevoke,
-                onChange = { antiRevoke = it }) {
+        group(title = "开关") {
+            XSwitchRow(
+                    title = "防撤回",
+                    icon = feature.listIcon(),
+                    summary = "撤回的消息不删除，包括自己发的；关闭后恢复宿主原样",
+                    checked = antiRevoke,
+                    enabled = available,
+                    onCheckedChange = { antiRevoke = it }
+            )
             XSwitchRow(
                     title = "对方撤回提示",
                     icon = XIcons.Messages,
@@ -205,8 +212,16 @@ internal fun MessageTimeDetailScreen(
 
     FeatureSettingsPage(scrollBehavior, topInset, contentBottomPadding, onBack, canSave = !enabled || layoutValid, save = ::save) {
         unavailableNotice(feature, "当前宿主版本里没有找到消息时间的插入位置。")
-        featureMaster(feature, "跟随头像显示，保留原生时间", checked = enabled,
-                onChange = { enabled = it })
+        group(title = "开关") {
+            XSwitchRow(
+                    title = "消息时间",
+                    icon = feature.listIcon(),
+                    summary = "跟随头像显示，保留原生时间",
+                    checked = enabled,
+                    enabled = available,
+                    onCheckedChange = { enabled = it }
+            )
+        }
         group(title = "位置与格式") {
             XDropdownRow(
                     title = "显示位置",
@@ -298,7 +313,10 @@ internal fun RepeatMessageDetailScreen(
     val enabled = feature.switchEnabled && feature.enabled
     XPage(scrollBehavior, topInset = topInset, contentBottomPadding = contentBottomPadding) {
         unavailableNotice(feature, "当前微信版本未找到聊天消息或长按菜单入口。")
-        featureMaster(feature, "开启后，长按消息可选择「复读」", onChange = { onToggleFeature(feature.id, it) })
+        group(title = "开关") {
+            XSwitchRow(feature.title, "开启后，长按消息可选择「复读」", feature.listIcon(),
+                    feature.enabled, feature.switchEnabled) { onToggleFeature(feature.id, it) }
+        }
         group(title = "滑动手势") {
             XSwitchRow("左滑引用", "向左滑动消息，松手后在输入框引用", XIcons.Messages,
                     chat.swipeQuote, enabled) { onUpdateFlag(XSettings.KEY_SWIPE_QUOTE, it) }
@@ -323,8 +341,16 @@ internal fun VoiceForwardDetailScreen(
     val master = feature.enabled
     XPage(scrollBehavior, topInset = topInset, contentBottomPadding = contentBottomPadding) {
         unavailableNotice(feature, "当前宿主版本里没有找到语音长按菜单。")
-        featureMaster(feature, "关闭后聊天和收藏里的语音转发、保存菜单都不再出现", checked = master,
-                onChange = { onToggleFeature(feature.id, it) })
+        group(title = "开关") {
+            XSwitchRow(
+                    title = feature.title,
+                    summary = "关闭后聊天和收藏里的语音转发、保存菜单都不再出现",
+                    icon = feature.listIcon(),
+                    checked = master,
+                    enabled = available,
+                    onCheckedChange = { onToggleFeature(feature.id, it) }
+            )
+        }
         group(title = "聊天语音") {
             XSwitchRow(
                     title = "聊天语音转发",
@@ -417,8 +443,15 @@ internal fun FakeVoiceDurationDetailScreen(
 
     FeatureSettingsPage(scrollBehavior, topInset, contentBottomPadding, onBack, canSave = durationValid, save = ::save) {
         unavailableNotice(feature, "当前宿主版本里没有找到录音时长的设置位置。")
-        featureMaster(feature, "只改气泡显示的时长，录音内容不变", checked = enabled,
-                onChange = { enabled = it }) {
+        group(title = "开关") {
+            XSwitchRow(
+                    title = "伪造语音时长",
+                    icon = feature.listIcon(),
+                    summary = "只改气泡显示的时长，录音内容不变",
+                    checked = enabled,
+                    enabled = available,
+                    onCheckedChange = { enabled = it }
+            )
             XSwitchRow(
                     title = "复读和转发使用此时长",
                     icon = XIcons.Forward,
@@ -485,8 +518,15 @@ internal fun AutoOriginalImageDetailScreen(
 
     FeatureSettingsPage(scrollBehavior, topInset, contentBottomPadding, onBack, save = ::save) {
         unavailableNotice(feature, "当前宿主版本里没有找到相册发送页或聊天大图页。")
-        featureMaster(feature, "发送图片与查看大图都按原图处理", checked = enabled,
-                onChange = { enabled = it }) {
+        group(title = "开关") {
+            XSwitchRow(
+                    title = "自动原图",
+                    icon = feature.listIcon(),
+                    summary = "发送图片与查看大图都按原图处理",
+                    checked = enabled,
+                    enabled = available,
+                    onCheckedChange = { enabled = it }
+            )
             XSwitchRow(
                     title = "发送时自动勾选原图",
                     icon = XIcons.Send,

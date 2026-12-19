@@ -81,8 +81,15 @@ internal fun FakeLocationDetailScreen(
         }
     }) {
         unavailableNotice(feature, "当前宿主版本里没有找到改写定位所需的接口。")
-        featureMaster(feature, "关闭后立即恢复真实定位", checked = enabled,
-                onChange = { enabled = it }) {
+        group(title = "开关") {
+            XSwitchRow(
+                    title = feature.title,
+                    summary = "关闭后立即恢复真实定位",
+                    icon = feature.listIcon(),
+                    checked = enabled,
+                    enabled = feature.switchEnabled,
+                    onCheckedChange = { enabled = it }
+            )
             XSwitchRow(
                     title = "小程序修改定位",
                     icon = XIcons.Location,
@@ -150,8 +157,16 @@ internal fun GameEmojiDetailScreen(
 
     XPage(scrollBehavior, topInset = topInset, contentBottomPadding = contentBottomPadding) {
         unavailableNotice(feature, "当前宿主版本里没有找到表情发送的位置。")
-        featureMaster(feature, "关闭后骰子、猜拳恢复微信原来的随机结果",
-                onChange = { onToggleFeature(feature.id, it) })
+        group(title = "开关") {
+            XSwitchRow(
+                    title = feature.title,
+                    summary = "关闭后骰子、猜拳恢复微信原来的随机结果",
+                    icon = feature.listIcon(),
+                    checked = feature.enabled,
+                    enabled = feature.switchEnabled,
+                    onCheckedChange = { onToggleFeature(feature.id, it) }
+            )
+        }
         group(title = "发送方式") {
             XDropdownRow(
                     title = "发送时",
@@ -251,8 +266,16 @@ internal fun FakeBalanceDetailScreen(
         }
     }) {
         unavailableNotice(feature, "当前宿主版本里没有找到零钱金额的显示入口。")
-        featureMaster(feature, "关闭后退出页面重进即恢复真实余额", checked = enabled,
-                onChange = { enabled = it })
+        group(title = "开关") {
+            XSwitchRow(
+                    title = feature.title,
+                    summary = "关闭后退出页面重进即恢复真实余额",
+                    icon = feature.listIcon(),
+                    checked = enabled,
+                    enabled = available,
+                    onCheckedChange = { enabled = it }
+            )
+        }
         group(title = "金额") {
             XTextFieldRow(
                     title = "显示金额",
@@ -298,8 +321,15 @@ internal fun ExtLoginDetailScreen(
             contentBottomPadding = contentBottomPadding
     ) {
         unavailableNotice(feature, "当前宿主版本里没有找到登录确认页。")
-        featureMaster(feature, "关闭后不自动确认，并取消「自动登录该设备」",
-                onChange = { onToggleFeature(feature.id, it) }) {
+        group(title = "开关") {
+            XSwitchRow(
+                    title = feature.title,
+                    summary = "关闭后不自动确认，并取消「自动登录该设备」",
+                    icon = feature.listIcon(),
+                    checked = feature.enabled,
+                    enabled = feature.switchEnabled,
+                    onCheckedChange = { onToggleFeature(feature.id, it) }
+            )
             XSwitchRow(
                     title = "同步最近聊天记录",
                     icon = XIcons.Refresh,
@@ -335,8 +365,16 @@ internal fun RedPacketDetailsDetailScreen(
 ) {
     XPage(scrollBehavior, topInset = topInset, contentBottomPadding = contentBottomPadding) {
         unavailableNotice(feature, "当前宿主版本里没有找到红包详情的入口。")
-        featureMaster(feature, "关闭后详情页恢复原样",
-                onChange = { onToggleFeature(feature.id, it) })
+        group(title = "开关") {
+            XSwitchRow(
+                    title = feature.title,
+                    summary = "关闭后详情页恢复原样",
+                    icon = feature.listIcon(),
+                    checked = feature.enabled,
+                    enabled = feature.switchEnabled,
+                    onCheckedChange = { onToggleFeature(feature.id, it) }
+            )
+        }
         featureFooter(feature)
     }
 }
@@ -419,8 +457,16 @@ internal fun WeChatStepDetailScreen(
 
     XPage(scrollBehavior, topInset = topInset, contentBottomPadding = contentBottomPadding) {
         unavailableNotice(feature, "当前宿主版本里没有找到步数上传的位置。")
-        featureMaster(feature, "开启后可手动或自动增加步数",
-                onChange = { onToggleFeature(feature.id, it) })
+        group(title = "开关") {
+            XSwitchRow(
+                    title = feature.title,
+                    icon = feature.listIcon(),
+                    summary = "开启后可手动或自动增加步数",
+                    checked = feature.enabled,
+                    enabled = feature.switchEnabled,
+                    onCheckedChange = { onToggleFeature(feature.id, it) }
+            )
+        }
         group(title = "今日步数") {
             fun steps(value: Long?): String = value?.let { "${stepNumber(it)} 步" } ?: "—"
             XInfoRow("预计总步数", steps(progress.total))
