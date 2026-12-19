@@ -42,15 +42,18 @@ class AutoOriginalImageFeature : Feature {
     /** 已经挂过的翻页回调。 */
     private val hookedPages = Collections.newSetFromMap(WeakHashMap<Method, Boolean>())
 
-    /** 安装发送页与原图查看钩子。 */
+    /** 安装发送页、选图入口与原图查看钩子。 */
     override fun install(context: FeatureContext) {
         val sendPages = listOfNotNull(
                 context.target("gallery_send_page"),
                 context.target("gallery_send_page_alt")
         )
         if (sendPages.isNotEmpty()) hookSendPages(context, sendPages)
+        val galleryEntry = context.target("chat_gallery_send")
+        if (galleryEntry != null) hookGalleryEntry(context, galleryEntry)
         hookGallery(context)
         XLog.i(TAG, "自动原图已接管：发送页=${sendPages.size}，" +
+                "选图入口=${galleryEntry != null}，" +
                 "大图页=${context.target("chat_gallery_resume") != null}")
     }
 
@@ -67,8 +70,7 @@ class AutoOriginalImageFeature : Feature {
                                         XSettings.DEFAULT_AUTO_ORIGINAL_SEND)) {
                             val activity = chain.thisObject as? Activity
                             if (activity != null && isChatImageSend(activity.intent)) {
-                                activity.intent.putExtra(EXTRA_RAW_IMAGE, true)
-                                activity.intent.putExtra(EXTRA_SEND_RAW_IMAGE, true)
+                                markRawImage(activity.intent)
                                 XDiagnostics.hit(diagnostics, id)
                             }
                         }
@@ -77,6 +79,36 @@ class AutoOriginalImageFeature : Feature {
                     "x.auto_original.send.$index"
             )
         }
+    }
+
+    /** 聊天选图入口：给相册 Intent 带上原图与实况自动勾选标记。 */
+    private fun hookGalleryEntry(context: FeatureContext, method: Method) {
+        val config = context.config
+        val diagnostics = context.diagnostics
+        val id = spec.id
+        context.hooks.hook(
+                method,
+                XposedInterface.Hooker { chain ->
+                    if (enabled(config, XSettings.KEY_AUTO_ORIGINAL_SEND,
+                                    XSettings.DEFAULT_AUTO_ORIGINAL_SEND)) {
+                        val intent = chain.args.getOrNull(GALLERY_INTENT_ARG) as? Intent
+                        if (intent != null) {
+                            markRawImage(intent)
+                            intent.putExtra(EXTRA_LIVE_PHOTO_QUERY, true)
+                            intent.putExtra(EXTRA_LIVE_PHOTO_AUTO_ENABLE, true)
+                            XDiagnostics.hit(diagnostics, id)
+                        }
+                    }
+                    chain.proceed()
+                },
+                "x.auto_original.gallery"
+        )
+    }
+
+    /** 写入发送原图标记。 */
+    private fun markRawImage(intent: Intent) {
+        intent.putExtra(EXTRA_RAW_IMAGE, true)
+        intent.putExtra(EXTRA_SEND_RAW_IMAGE, true)
     }
 
     /** 聊天大图页：进入或翻页后点一次「查看原图」。 */
@@ -250,6 +282,11 @@ class AutoOriginalImageFeature : Feature {
         /** 发送原图标记，两个版本各认一个。 */
         private const val EXTRA_RAW_IMAGE = "key_send_raw_image"
         private const val EXTRA_SEND_RAW_IMAGE = "send_raw_img"
+
+        /** 选图入口 Intent 参数下标与实况自动勾选标记。 */
+        private const val GALLERY_INTENT_ARG = 7
+        private const val EXTRA_LIVE_PHOTO_QUERY = "Gallery_LivePhoto_Need_Query"
+        private const val EXTRA_LIVE_PHOTO_AUTO_ENABLE = "Gallery_LivePhoto_Auto_Enable"
 
         /** 图片与原视频的原图按钮资源名。 */
         private val ORIGINAL_ACTION_IDS = listOf("cnb", "p1o")

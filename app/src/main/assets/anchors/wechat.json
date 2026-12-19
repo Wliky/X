@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "hostId": "wechat",
-  "rulesVersion": 97,
+  "rulesVersion": 98,
   "signature": "",
   "rules": [
     {
@@ -269,6 +269,19 @@
       "classStrings": ["MicroMsg.ImageGalleryUI"],
       "methodName": "onDestroy",
       "paramCount": 0,
+      "returnType": "void"
+    },
+    {
+      "id": "chat_gallery_send",
+      "name": "聊天选图入口",
+      "strings": [
+        "trySelectPicFromMMGalleryWithExperienceOpt, onClick",
+        "Gallery_LivePhoto_Need_Query",
+        "Gallery_LivePhoto_Auto_Enable",
+        "key_send_raw_image",
+        "album_query_session_id"
+      ],
+      "paramCount": 8,
       "returnType": "void"
     },
     {

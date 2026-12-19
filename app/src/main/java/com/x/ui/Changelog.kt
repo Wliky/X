@@ -23,6 +23,7 @@ internal val changelogEntries = listOf(
                         ChangelogItem("功能分组", "「支付」分组更名为「钱包」。"),
                         ChangelogItem("服务设置", "「选中服务」改为「默认服务」，当前服务标记统一为「默认」。"),
                         ChangelogItem("消息时间", "微信和 QQ 消息时间改为直接绘制，减少进入聊天和滚动时的刷新。"),
+                        ChangelogItem("自动原图", "微信新版相册选图时自动勾选原图，实况照片自动勾选实况；查看大图仍可自动查看原图。"),
                         ChangelogItem("组件样式", "用量进度条、分割线和功能图标统一使用官方组件样式。")
                 )
         ),

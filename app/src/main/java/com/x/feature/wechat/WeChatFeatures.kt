@@ -468,7 +468,7 @@ object WeChatFeatures {
             label = "自动原图",
             summary = "发送或查看图片时优先使用原图",
             defaultEnabled = false,
-            requiredTargets = listOf("gallery_send_page", "chat_gallery_resume"),
+            requiredTargets = listOf("gallery_send_page", "chat_gallery_send", "chat_gallery_resume"),
             hostId = HOST_ID,
             group = "CHAT",
             configKey = "feature_auto_original_image_enabled"

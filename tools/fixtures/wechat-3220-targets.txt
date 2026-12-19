@@ -32,6 +32,7 @@ gallery_send_page=相册发送页
 gallery_send_page_alt=图片发送页
 chat_gallery_resume=聊天大图页恢复
 chat_gallery_destroy=聊天大图页销毁
+chat_gallery_send=聊天选图入口
 message_menu_create=消息长按菜单创建
 message_menu_click=消息长按菜单点击
 fav_menu_create=收藏长按菜单创建
