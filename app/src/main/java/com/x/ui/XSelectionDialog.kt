@@ -39,7 +39,8 @@ internal fun XSelectionDialog(
 @Composable
 internal fun XSelectionContent(
         choices: List<XChoiceOverlay.Choice>, selected: Set<String>, multiple: Boolean = false,
-        limit: Int = 50, searchable: Boolean = true, onSelect: (Set<String>) -> Unit, onDismiss: () -> Unit
+        limit: Int = 50, searchable: Boolean = true, onSelect: (Set<String>) -> Unit, onDismiss: () -> Unit,
+        onBack: (() -> Unit)? = null, onCancel: (() -> Unit)? = null
 ) {
     var query by remember { mutableStateOf("") }
     var focused by remember { mutableStateOf(false) }
@@ -77,6 +78,7 @@ internal fun XSelectionContent(
         }
         if (warning.isNotEmpty()) XDialogSummary(warning)
         if (multiple) XDialogActions("确定", onPrimary = { onSelect(draft.toSet()); close() }, onClose = ::close)
+        else if (onBack != null) XDialogActions("返回", onPrimary = onBack, onClose = onCancel ?: ::close, closeText = "取消")
         else XDialogSingleAction("取消", onClick = ::close)
     }
 }

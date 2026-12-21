@@ -80,28 +80,27 @@ internal fun AiUsageCards(active: Boolean) {
     val todayUsage = remember(visibleDaily) { visibleDaily.firstOrNull { it.day == todayIndex() } }
     Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
             onClick = { selectedDay = null; showDetails = true }, showIndication = false,
-            insideMargin = PaddingValues(12.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
+            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("AI 用量", style = MiuixTheme.textStyles.footnote1, fontWeight = FontWeight.Medium,
                         maxLines = 1, modifier = Modifier.weight(1f))
                 Icon(XIcons.ArrowRight, null, Modifier.size(12.dp), tint = MiuixTheme.colorScheme.onSurfaceVariantActions)
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalAlignment = Alignment.Bottom) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Text("总 Token", style = MiuixTheme.textStyles.footnote2,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                    Text(compactTokens(counts.total ?: 0L), style = MiuixTheme.textStyles.title1,
+                    Text(compactTokens(counts.total ?: 0L), style = MiuixTheme.textStyles.title2,
                             fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     AiUsageBars(visibleDaily, onSelect = {
                         selectedDay = it
                         showDetails = true
                     },
-                            modifier = Modifier.fillMaxWidth().height(28.dp))
+                            modifier = Modifier.fillMaxWidth().height(22.dp))
                     AiUsageAxis()
                 }
             }
@@ -110,7 +109,7 @@ internal fun AiUsageCards(active: Boolean) {
                 (counts.reasoning ?: 0L) > 0L -> "推理" to (counts.reasoning ?: 0L)
                 else -> null
             }
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 AiUsageBar("输入", counts.input, ratio(counts.input, counts.total),
                         MiuixTheme.colorScheme.primary)
                 AiUsageBar("输出", counts.output, ratio(counts.output, counts.total),
@@ -208,10 +207,10 @@ private fun AiUsageGrid(items: List<Pair<String, String>>) {
 @Composable
 private fun AiMetric(title: String, value: String, modifier: Modifier = Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(value, style = MiuixTheme.textStyles.title3, fontWeight = FontWeight.Bold,
+            verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        Text(value, style = MiuixTheme.textStyles.body1, fontWeight = FontWeight.Bold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(title, style = MiuixTheme.textStyles.footnote1,
+        Text(title, style = MiuixTheme.textStyles.footnote2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -221,7 +220,7 @@ private fun AiMetric(title: String, value: String, modifier: Modifier = Modifier
 @Composable
 private fun MetricDivider() {
     VerticalDivider(
-            modifier = Modifier.height(24.dp),
+            modifier = Modifier.height(20.dp),
             color = MiuixTheme.colorScheme.onSurfaceVariantActions.copy(alpha = .16f)
     )
 }
@@ -231,10 +230,10 @@ private fun MetricDivider() {
 private fun AiUsageBar(title: String, value: Long?, share: Float, color: Color, modifier: Modifier = Modifier) {
     val track = MiuixTheme.colorScheme.onSurfaceVariantActions.copy(alpha = .14f)
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(title, style = MiuixTheme.textStyles.footnote1,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = MiuixTheme.textStyles.footnote2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 1,
-                modifier = Modifier.width(32.dp))
+                modifier = Modifier.width(30.dp))
         LinearProgressIndicator(
                 progress = { share.coerceIn(0f, 1f) },
                 modifier = Modifier.weight(1f),
@@ -242,11 +241,11 @@ private fun AiUsageBar(title: String, value: Long?, share: Float, color: Color, 
                         foregroundColor = color,
                         backgroundColor = track
                 ),
-                height = 6.dp
+                height = 5.dp
         )
-        Text(compactTokens(value ?: 0L), style = MiuixTheme.textStyles.footnote1,
+        Text(compactTokens(value ?: 0L), style = MiuixTheme.textStyles.footnote2,
                 fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.End, modifier = Modifier.width(56.dp))
+                textAlign = TextAlign.End, modifier = Modifier.width(52.dp))
     }
 }
 
@@ -273,12 +272,12 @@ private fun AiUsageBars(days: List<AiUsageDay>, onSelect: (AiUsageDay) -> Unit, 
                     contentAlignment = Alignment.BottomCenter
             ) {
                 val value = day?.tokens ?: 0L
-                val floor = minOf(3.dp, maxHeight)
+                val floor = minOf(2.dp, maxHeight)
                 val fraction = if (value <= 0L) 0f
                 else (value.toFloat() / maximum).coerceIn(0f, 1f)
                 val barHeight = if (fraction <= 0f) floor
                 else (maxHeight * fraction).coerceIn(floor, maxHeight)
-                val barWidth = minOf(maxWidth * .42f, 14.dp)
+                val barWidth = minOf(maxWidth * .42f, 12.dp)
                 val color = if (index == today) accent else idle
                 Box(
                         modifier = Modifier.width(barWidth).height(barHeight)

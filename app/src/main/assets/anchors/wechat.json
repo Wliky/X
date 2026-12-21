@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "hostId": "wechat",
-  "rulesVersion": 98,
+  "rulesVersion": 109,
   "signature": "",
   "rules": [
     {
@@ -193,6 +193,30 @@
       "strings": ["_onBindViewHolder[", "MicroMsg.ChattingDataAdapterV3"],
       "paramCount": 2,
       "returnType": "void"
+    },
+    {
+      "id": "send_text_entry",
+      "name": "发送文字消息入口",
+      "strings": ["similar_paste_seq"],
+      "returnType": "boolean",
+      "anyOf": [
+        {
+          "paramCount": 4,
+          "paramTypes": ["java.lang.String", "int", "java.lang.String", "java.util.HashMap"]
+        },
+        {
+          "paramCount": 5,
+          "paramTypes": ["java.lang.String", "int", "java.lang.String", "java.util.HashMap", "boolean"]
+        }
+      ]
+    },
+    {
+      "id": "send_text_extract",
+      "name": "发送文字消息片段提取",
+      "strings": ["tagName", "substring(...)"],
+      "paramCount": 2,
+      "paramTypes": ["java.lang.String", "java.lang.String"],
+      "returnType": "java.lang.String"
     },
     {
       "id": "forward_limit_check",
@@ -1018,6 +1042,128 @@
       "name": "微信运动步数上传请求",
       "kind": "class",
       "classStrings": ["MicroMsg.Sport.NetSceneUploadDeviceStep"]
+    },
+
+    {
+      "id": "remittance_scene",
+      "name": "转账下单场景",
+      "kind": "class",
+      "classStrings": ["Micromsg.NetSceneTenpayRemittanceGen", "receiver_openid", "placeorder_attach"]
+    },
+
+    {
+      "id": "remittance_callback",
+      "name": "转账下单回调",
+      "kind": "method",
+      "classStrings": ["Micromsg.NetSceneTenpayRemittanceGen", "receiver_openid", "placeorder_attach"],
+      "paramTypes": ["int", "java.lang.String", "org.json.JSONObject"],
+      "returnType": "void"
+    },
+
+    {
+      "id": "contact_delete",
+      "name": "删除好友",
+      "kind": "method",
+      "classStrings": ["MicroMsg.DeleteContactService", "delete contact %s isClearRecord:%s"],
+      "anyOf": [
+        {
+          "paramTypes": ["java.lang.String", "boolean"],
+          "returnType": "void"
+        },
+        {
+          "paramTypes": ["java.lang.String", "boolean", "boolean"],
+          "returnType": "void"
+        }
+      ]
+    },
+
+    {
+      "id": "contact_label_list",
+      "name": "联系人标签列表",
+      "kind": "method",
+      "classStrings": ["MicroMsg.Label.ContactLabelManagerImpl"],
+      "paramCount": 0,
+      "returnType": "java.util.List",
+      "noneOf": [{"strings": ["getAllLabelHasContact time"]}]
+    },
+
+    {
+      "id": "contact_label_add",
+      "name": "新增联系人标签",
+      "kind": "method",
+      "classStrings": ["MicroMsg.Label.ContactLabelManagerImpl"],
+      "paramTypes": ["java.util.List"],
+      "returnType": "void"
+    },
+
+    {
+      "id": "contact_label_apply",
+      "name": "设置联系人标签",
+      "kind": "method",
+      "classStrings": ["MicroMsg.Label.ContactLabelManagerImpl"],
+      "paramTypes": ["java.lang.String", "java.util.ArrayList"],
+      "returnType": "void"
+    },
+
+    {
+      "id": "chatroom_memberlist_write",
+      "name": "群成员列表写入",
+      "kind": "method",
+      "classStrings": ["MicroMsg.ChatRoomMember"],
+      "paramTypes": ["java.util.List"]
+    },
+
+    {
+      "id": "chatroom_roomdata_write",
+      "name": "群成员资料写入",
+      "kind": "method",
+      "strings": ["displayName[%s] roomFlag[%d] flag[%d]"],
+      "exactStrings": true,
+      "paramCount": 3
+    },
+
+    {
+      "id": "group_activity_link",
+      "name": "群成员动态链接点击",
+      "strings": ["LuckyMoneyUriSpanHandler handleSpanClick() clickCallback == null"],
+      "exactStrings": true,
+      "paramCount": 3,
+      "returnType": "boolean",
+      "anyOf": [
+        {
+          "paramTypes": ["android.view.View", "ch5.n3", "com.tencent.mm.pluginsdk.ui.span.z"]
+        },
+        {
+          "paramTypes": ["android.view.View", "gc5.n3", "com.tencent.mm.pluginsdk.ui.span.z"]
+        }
+      ]
+    },
+
+    {
+      "id": "scheduled_send_image",
+      "name": "发送图片消息",
+      "kind": "method",
+      "classStrings": ["sendImg: args error, toUser[%s], fileName[%s]"],
+      "paramCount": 7,
+      "returnType": "void"
+    },
+
+    {
+      "id": "scheduled_send_video",
+      "name": "发送视频消息",
+      "kind": "method",
+      "classStrings": ["send vedio args error, toUser[%s] fileName[%s]"],
+      "paramTypes": ["android.content.Context", "java.lang.String", "java.lang.String", "java.lang.String", "int", "int", "boolean", "boolean", "java.lang.String", "java.lang.String"],
+      "returnType": "void"
+    },
+
+    {
+      "id": "scheduled_send_file",
+      "name": "发送文件消息",
+      "kind": "method",
+      "methodShape": {"declaredClass": "com.tencent.mm.pluginsdk.model.app.k0"},
+      "paramTypes": ["com.tencent.mm.opensdk.modelmsg.WXMediaMessage", "java.lang.String", "java.lang.String", "java.lang.String", "int", "java.lang.String"],
+      "returnType": "int"
     }
   ]
 }

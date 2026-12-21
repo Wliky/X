@@ -16,6 +16,10 @@ object XSettings {
     const val KEY_ANTI_REVOKE_TIME_FORMAT = XConfig.KEY_ANTI_REVOKE_TIME_FORMAT
     const val KEY_VERBOSE_LOG = XConfig.KEY_VERBOSE_LOG
     const val KEY_MOMENTS_SOURCE_LABEL = "moments_source_label"
+    const val KEY_GROUP_ACTIVITY = "group_activity_policy"
+    const val KEY_MOMENTS_SOURCE_RANDOM = "moments_source_random"
+    const val KEY_MESSAGE_TAIL_SOURCE_LABEL = "message_tail_source_label"
+    const val KEY_MESSAGE_TAIL_SOURCE_RANDOM = "message_tail_source_random"
     const val KEY_SWIPE_QUOTE = "chat_swipe_quote"
     const val KEY_SWIPE_REPEAT = "chat_swipe_repeat"
     const val KEY_CHAT_VOICE_FORWARD = "chat_voice_forward"
@@ -29,6 +33,7 @@ object XSettings {
     const val KEY_WECHAT_STEP_QUIET_START = XConfig.KEY_WECHAT_STEP_QUIET_START
     const val KEY_WECHAT_STEP_QUIET_END = XConfig.KEY_WECHAT_STEP_QUIET_END
     const val KEY_AUTO_ORIGINAL_SEND = "auto_original_send"
+    const val KEY_AUTO_ORIGINAL_LIVE = "auto_original_live"
     const val KEY_AUTO_ORIGINAL_VIEW = "auto_original_view"
     const val KEY_TIME_POSITION = "message_time_position"
     const val KEY_MESSAGE_TIME_PATTERN = "message_time_pattern"
@@ -67,6 +72,7 @@ object XSettings {
     const val KEY_TRANSFER_BLACKLIST = "transfer_blacklist"
     const val KEY_TRANSFER_DELAY_MS = "transfer_delay_ms"
     const val KEY_THEME = "ui_theme"
+    const val DEFAULT_FRIEND_CHECK_TAG_NAME = XConfig.DEFAULT_FRIEND_CHECK_TAG_NAME
     const val KEY_UI_FLOATING_NAV = "ui_floating_nav"
     const val KEY_UI_SWIPE_BACK = "ui_swipe_back"
     const val KEY_UI_NAV_BLUR = "ui_nav_blur"
@@ -96,6 +102,7 @@ object XSettings {
     const val MAX_FAKE_VOICE_DURATION_MS = 60000
     const val MAX_PAYMENT_DELAY_MS = 60000
     const val DEFAULT_AUTO_ORIGINAL_SEND = true
+    const val DEFAULT_AUTO_ORIGINAL_LIVE = true
     const val DEFAULT_AUTO_ORIGINAL_VIEW = true
     const val DEFAULT_FAKE_BALANCE_AMOUNT = "0.00"
     const val DEFAULT_UI_FLOATING_NAV = false

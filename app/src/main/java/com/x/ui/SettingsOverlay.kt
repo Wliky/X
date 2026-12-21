@@ -6,7 +6,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Outline
-import android.util.Log
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -23,6 +22,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.navigationevent.NavigationEvent
 import androidx.navigationevent.NavigationEventHandler
 import androidx.navigationevent.NavigationEventInfo
+import com.x.core.XLog
 import com.x.host.SettingsEntryInjector
 import com.x.host.XActivity
 import com.x.ui.components.XDialogActions
@@ -51,18 +51,24 @@ object SettingsOverlay {
 
     internal fun showDiagnostics(context: Context) = show(context, diagnostics = true)
 
-    private fun show(context: Context, diagnostics: Boolean) {
+    /** 从通知等入口直接打开指定功能页。 */
+    @JvmStatic
+    fun showFeature(context: Context, featureId: String) =
+            show(context, diagnostics = false, featureId = featureId)
+
+    private fun show(context: Context, diagnostics: Boolean, featureId: String? = null) {
         val activity = context.findActivity()
         if (activity == null) {
-            Log.e(TAG, "找不到宿主 Activity，无法显示设置页")
+            XLog.e(TAG, "找不到宿主 Activity，无法显示设置页")
             return
         }
         if (activity.isFinishing || activity.isDestroyed) {
-            Log.w(TAG, "宿主 Activity 已结束，忽略本次打开")
+            XLog.w(TAG, "宿主 Activity 已结束，忽略本次打开")
             return
         }
         current?.let { previous ->
             if (previous.activity === activity) {
+                if (featureId != null) previous.openFeature(featureId)
                 if (diagnostics) previous.openDiagnostics()
                 return
             }
@@ -73,23 +79,23 @@ object SettingsOverlay {
                 activity, backPressed = true, navigationOwner = true
         )
         if (mount == null) {
-            Log.e(TAG, "decorView 不可用，无法显示设置页")
+            XLog.e(TAG, "decorView 不可用，无法显示设置页")
             return
         }
         var overlay: Overlay? = null
         try {
-            val created = Overlay(activity, mount)
+            val created = Overlay(activity, mount, featureId)
             overlay = created
             current = created
             if (diagnostics) created.openDiagnostics()
             SettingsEntryInjector.suspendEntry(activity)
             created.show()
-            Log.i(TAG, "设置页已显示在 " + activity.javaClass.name)
+            XLog.i(TAG, "设置页已显示在 " + activity.javaClass.name)
         } catch (t: Throwable) {
             runCatching { overlay?.abortShow() }.onFailure(t::addSuppressed)
             if (current === overlay) current = null
             if (overlay == null) SettingsEntryInjector.resumeEntry(activity)
-            Log.e(TAG, "显示设置页失败", t)
+            XLog.e(TAG, "显示设置页失败", t)
         }
     }
 
@@ -120,7 +126,7 @@ object SettingsOverlay {
         val stale = decor.findViewWithTag<View>(PAGE_TAG) ?: return false
         (stale.parent as? ViewGroup)?.removeView(stale)
         stale.setTag(null)
-        Log.i(TAG, "清理残留的设置页")
+        XLog.i(TAG, "清理残留的设置页")
         return true
     }
 
@@ -133,7 +139,11 @@ object SettingsOverlay {
         return null
     }
 
-    private class Overlay(val activity: Activity, val mount: OverlayMount) {
+    private class Overlay(
+            val activity: Activity,
+            val mount: OverlayMount,
+            initialFeatureId: String? = null
+    ) {
 
         private val page = mount.container
         private val state = SettingsState(
@@ -159,6 +169,8 @@ object SettingsOverlay {
         private var cornerAnimator: ValueAnimator? = null
         private var rootAtRoot = true
         private var diagnosticsRequest by mutableIntStateOf(0)
+        private var requestedFeature by mutableStateOf(initialFeatureId)
+        private var featureRequest by mutableIntStateOf(if (initialFeatureId != null) 1 else 0)
         private var rootBackAction: () -> Unit = { close() }
         private val rootBackHandler = object : NavigationEventHandler<NavigationEventInfo>(
                 NavigationEventInfo.None, true
@@ -185,6 +197,13 @@ object SettingsOverlay {
             state.dismissNotice()
             state.refreshDiagnostics()
             diagnosticsRequest++
+        }
+
+        fun openFeature(featureId: String) {
+            if (closing || detached) return
+            state.dismissNotice()
+            requestedFeature = featureId
+            featureRequest++
         }
 
         fun show() {
@@ -239,6 +258,8 @@ object SettingsOverlay {
                             diagnostics = state.diagnostics,
                             adaptationDiagnostic = state.adaptationDiagnostic,
                             diagnosticsRequest = diagnosticsRequest,
+                            openFeatureId = requestedFeature,
+                            openFeatureRequest = featureRequest,
                             features = features,
                             themeMode = state.themeMode,
                             chat = state.chat,
@@ -357,7 +378,7 @@ object SettingsOverlay {
         fun close() {
             if (closing || detached || state.restarting) return
             closing = true
-            Log.i(TAG, "设置页关闭")
+            XLog.i(TAG, "设置页关闭")
             cornerAnimator?.cancel()
             page.animate().cancel()
             if (page.parent == null) {
@@ -392,7 +413,7 @@ object SettingsOverlay {
             }
             SettingsEntryInjector.resumeEntry(activity)
             com.x.diagnostics.AdaptationCheck.retryPending()
-            Log.i(TAG, "设置页已关闭")
+            XLog.i(TAG, "设置页已关闭")
         }
     }
 }

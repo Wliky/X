@@ -11,7 +11,8 @@ internal object AiResultOverlay {
         var conversation by mutableStateOf<AiConversationState?>(null)
         var error by mutableStateOf("")
         var loading: AiCancellation? = null
-        var next: (() -> Unit)? = null
+        var scheduled: com.x.feature.wechat.ScheduledSendLogic.Task? = null
+        var pending: (() -> Unit)? = null
     }
     private var current: Session? = null
     internal fun isShowing(): Boolean = current != null
@@ -20,7 +21,7 @@ internal object AiResultOverlay {
     fun showActions(activity: Activity, talker: String) = open(activity, null, talker, null)
 
     private fun open(activity: Activity, task: AiTask?, talker: String, text: String?) {
-        current?.let { it.next = { open(activity, task, talker, text) }; it.show = false; return }
+        current?.let { it.pending = { open(activity, task, talker, text) }; it.scheduled = null; it.show = false; return }
         if (activity.isFinishing || activity.isDestroyed) return
         val mount = OverlayMount.create(activity) ?: return
         val session = Session(mount)
@@ -34,6 +35,24 @@ internal object AiResultOverlay {
                     .onFailure { session.error = it.message ?: "会话名称暂时无法读取，请稍后重试" }
         }
         mount.setThemedContent(activity) {
+            val scheduledEnabled = com.x.feature.wechat.ScheduledSendFeature.current()
+                    ?.snapshot?.collectAsState()?.value?.enabled == true
+            val scheduled = session.scheduled
+            if (scheduled != null) {
+                val runtime = com.x.feature.wechat.ScheduledSendFeature.current()
+                if (runtime != null) {
+                    ScheduledSendEditorDialog(initial = scheduled, isNew = true, runtime = runtime, onDismiss = {
+                        if (current === session) current = null
+                        session.scheduled = null
+                        session.show = false
+                        mount.postAfterDetach {
+                            runCatching { mount.detach() }
+                            com.x.diagnostics.AdaptationCheck.retryPending()
+                        }
+                    })
+                }
+                return@setThemedContent
+            }
             val info = session.conversation
             AiConversationDialog(show = session.show, initialTask = task,
                     conversation = info?.name ?: session.error.ifBlank {
@@ -86,12 +105,27 @@ internal object AiResultOverlay {
                     conversationReady = info != null && (task == AiTask.READ || info.allowed),
                     talker = talker,
                     apiEnabled = apiEnabled,
+                    scheduledEnabled = scheduledEnabled,
+                    onSchedule = { name ->
+                        val conversation = name.trim().takeIf {
+                            it.isNotBlank() && it != talker && !it.endsWith("…") && !it.startsWith("AI ")
+                        }.orEmpty()
+                        session.scheduled = com.x.feature.wechat.ScheduledSendLogic.Task(
+                                id = com.x.feature.wechat.ScheduledSendLogic.newId(),
+                                targets = listOf(com.x.feature.wechat.ScheduledSendLogic.Target(talker, conversation)),
+                                plan = com.x.feature.wechat.ScheduledSendLogic.Plan(
+                                        onceAt = (System.currentTimeMillis() / 60_000L + 5L) * 60_000L
+                                )
+                        )
+                    },
                     onDismiss = { session.loading?.cancel(); session.show = false }, onDismissFinished = {
-                        if (current === session && !session.show) {
+                        if (current === session && !session.show && session.scheduled == null) {
                             mount.postAfterDetach {
                                 if (current === session) current = null
                                 mount.detach()
-                                if (!activity.isFinishing && !activity.isDestroyed) session.next?.invoke()
+                                val pending = session.pending
+                                session.pending = null
+                                if (!activity.isFinishing && !activity.isDestroyed) pending?.invoke()
                                 com.x.diagnostics.AdaptationCheck.retryPending()
                             }
                         }

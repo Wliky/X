@@ -125,6 +125,8 @@ internal fun XApp(
         diagnostics: DiagnosticsSnapshot?,
         adaptationDiagnostic: AdaptationDiagnostic?,
         diagnosticsRequest: Int = 0,
+        openFeatureId: String? = null,
+        openFeatureRequest: Int = 0,
         features: List<FeatureUi>,
         themeMode: ThemeMode,
         chat: ChatUi,
@@ -162,6 +164,12 @@ internal fun XApp(
             val diagnostic = features.firstOrNull { it.kind == FeatureKind.DIAGNOSTICS }
             val route = diagnostic?.let { FEATURE_PREFIX + it.id } ?: ROUTE_COMPATIBILITY
             openDetail(route)
+        }
+    }
+
+    LaunchedEffect(openFeatureRequest) {
+        if (openFeatureRequest > 0) {
+            features.firstOrNull { it.id == openFeatureId }?.let { openDetail(FEATURE_PREFIX + it.id) }
         }
     }
 
@@ -840,7 +848,16 @@ private fun FeatureDetailContent(
                 topInset, contentBottomPadding, onBack
         )
         FeatureKind.MOMENTS_SOURCE -> MomentsSourceDetailScreen(
-                moments, feature, onToggleFeature, onUpdateText, scrollBehavior, topInset, contentBottomPadding, onBack
+                moments, feature, onToggleFeature, onUpdateText, onUpdateFlag, scrollBehavior,
+                topInset, contentBottomPadding, onBack
+        )
+        FeatureKind.GROUP_ACTIVITY -> GroupActivityScreen(
+                chat, feature, onToggleFeature, onUpdateText, scrollBehavior, topInset,
+                contentBottomPadding, onBack
+        )
+        FeatureKind.MESSAGE_TAIL -> MessageTailDetailScreen(
+                moments, feature, onToggleFeature, onUpdateText, onUpdateFlag, scrollBehavior,
+                topInset, contentBottomPadding, onBack
         )
         FeatureKind.REPEAT_MESSAGE -> RepeatMessageDetailScreen(
                 chat, feature, onToggleFeature, onUpdateFlag, scrollBehavior, topInset, contentBottomPadding
@@ -886,6 +903,22 @@ private fun FeatureDetailContent(
                 scrollBehavior = scrollBehavior,
                 topInset = topInset,
                 contentBottomPadding = contentBottomPadding
+        )
+
+        FeatureKind.FRIEND_CHECK -> FriendCheckDetailScreen(
+                feature = feature,
+                onToggleFeature = onToggleFeature,
+                scrollBehavior = scrollBehavior,
+                topInset = topInset,
+                contentBottomPadding = contentBottomPadding
+        )
+
+        FeatureKind.SCHEDULED_SEND -> ScheduledSendDetailScreen(
+                feature = feature,
+                scrollBehavior = scrollBehavior,
+                topInset = topInset,
+                contentBottomPadding = contentBottomPadding,
+                onToggleFeature = onToggleFeature
         )
 
         FeatureKind.DIAGNOSTICS -> DiagnosticsDetailScreen(

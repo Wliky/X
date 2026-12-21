@@ -50,6 +50,10 @@ internal fun AiHomeScreen(features: List<FeatureUi>, scrollBehavior: ScrollBehav
             if (api != null) FeatureRow(api, onOpen = { onOpenApi() }, onToggle = onToggle)
             else XArrowRow("接口", "地址、参数与密钥，返回内容自动解析", icon = XIcons.Link, onClick = onOpenApi)
         }
+        val scheduledFeatures = features.filter { it.kind == FeatureKind.SCHEDULED_SEND }
+        if (scheduledFeatures.isNotEmpty()) group(title = "定时") {
+            scheduledFeatures.forEach { feature -> FeatureRow(feature, onOpen = onOpen, onToggle = onToggle) }
+        }
     }
 }
 

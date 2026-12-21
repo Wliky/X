@@ -2,6 +2,7 @@ package com.x.dex
 
 import android.content.Context
 import com.x.core.XLog
+import java.io.File
 
 /** 模块内 libdexkit.so 加载。 */
 object DexKitLibrary {
@@ -24,7 +25,7 @@ object DexKitLibrary {
             }
             loadedFrom = file.absolutePath
             loaded = true
-            XLog.i("X/Dex", "libdexkit.so 已加载：$loadedFrom")
+            XLog.i("X/Dex", "libdexkit.so 已加载：" + File(loadedFrom).name)
         } catch (t: Throwable) {
             throw IllegalStateException("无法加载 libdexkit.so", t)
         }

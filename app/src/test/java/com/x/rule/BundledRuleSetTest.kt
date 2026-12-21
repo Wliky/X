@@ -44,9 +44,18 @@ class BundledRuleSetTest {
                 rules.ruleSet.rules.map { it.id }.filter { it.startsWith("source_") }.toSet())
     }
 
+    @Test fun scheduledSendAnchorsMatchBothHostVersions() {
+        val bundled = load("wechat")
+        val ids = setOf("scheduled_send_image", "scheduled_send_video", "scheduled_send_file")
+        for (version in listOf(3220L, 3240L)) {
+            val rules = bundled.filterByVersion(version).rules.map { it.id }.toSet()
+            assertTrue(rules.containsAll(ids))
+        }
+    }
+
     @Test fun messageDigestRetainsCompleteOrderedBusinessContractForBothVersions() {
         val bundled = load("wechat")
-        assertEquals(98, bundled.rulesVersion)
+        assertEquals(109, bundled.rulesVersion)
         for (version in listOf(3200L, 3220L)) {
             val digest = bundled.filterByVersion(version).rules.single { it.id == "message_digest" }
             assertEquals(5, digest.paramCount)

@@ -10,7 +10,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.Parcelable
-import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -166,6 +165,7 @@ internal class SettingsState(
         if (!spec.toggleable || spec.locked) return
         if (preferences.getBoolean(spec.configKey, spec.defaultEnabled) == enabled) return
         preferences.edit { putBoolean(spec.configKey, enabled) }
+        XLog.i("X-Menu", "功能开关 $id=${if (enabled) "开" else "关"}")
         featureStates = featureStates + (id to enabled)
         notifyToggle(id, enabled)
         refreshDiagnostics()
@@ -185,6 +185,7 @@ internal class SettingsState(
     fun updateText(key: String, value: String) {
         if (preferences.getString(key, null) == value) return
         preferences.edit { putString(key, value) }
+        XLog.i("X-Menu", "更新设置 $key")
         chat = applyText(chat, key, value)
         moments = applyMomentsText(moments, key, value)
         tools = applyToolsText(tools, key, value)
@@ -194,6 +195,7 @@ internal class SettingsState(
     /** 写入布尔配置。 */
     fun updateFlag(key: String, value: Boolean) {
         preferences.edit { putBoolean(key, value) }
+        XLog.i("X-Menu", "更新开关 $key=$value")
         if (SettingsRestartPolicy.requiresRestart(key)) PendingRestartState.updateSettings(preferences.all)
         if (key == XSettings.KEY_FAKE_LOCATION_APPLET ||
                 key == XSettings.KEY_EXT_LOGIN_SYNC_RECENT ||
@@ -211,8 +213,13 @@ internal class SettingsState(
     }
 
     private fun appearanceFeature(key: String): String? = when {
+        key == XSettings.KEY_GROUP_ACTIVITY -> WeChatFeatures.GROUP_ACTIVITY.id
         key.startsWith(MESSAGE_TIME_KEY_PREFIX) -> messageTimeSpec()?.id
         key.startsWith(MOMENTS_DETAIL_KEY_PREFIX) -> WeChatFeatures.MOMENTS_BOTTOM_DETAIL.id
+        key == XSettings.KEY_MOMENTS_SOURCE_LABEL || key == XSettings.KEY_MOMENTS_SOURCE_RANDOM ->
+                WeChatFeatures.MOMENTS_SOURCE.id
+        key == XSettings.KEY_MESSAGE_TAIL_SOURCE_LABEL || key == XSettings.KEY_MESSAGE_TAIL_SOURCE_RANDOM ->
+                WeChatFeatures.MESSAGE_TAIL.id
         key.startsWith(XConfig.KEY_ANTI_REVOKE) -> antiRevokeSpec()?.id
         key.startsWith("fake_voice_duration") -> WeChatFeatures.FAKE_VOICE_DURATION.id
         key.startsWith("auto_original") -> WeChatFeatures.AUTO_ORIGINAL_IMAGE.id
@@ -248,7 +255,7 @@ internal class SettingsState(
         XLog.i("X-Menu", "日志等级：${logLevel.label} 改为 ${level.label}")
         preferences.edit { putString(XSettings.KEY_LOG_LEVEL, level.id) }
         XLog.setLevel(level)
-        XLog.setVerbose(level.minPriority <= Log.DEBUG)
+        XLog.setVerbose(level.minPriority <= XLog.Level.DEBUG.minPriority)
         logLevel = level
         XLog.i("X-Menu", "日志等级已生效：${level.label}")
     }
@@ -264,7 +271,7 @@ internal class SettingsState(
             val snapshot = try {
                 DiagnosticsSnapshot.read(diagnosticsPreferences, hostId)
             } catch (t: Throwable) {
-                Log.w("X", "读取排查结果失败", t)
+                XLog.w("X", "读取排查结果失败：${XLog.errorType(t)}")
                 null
             }
             val adaptation = com.x.diagnostics.AdaptationCheck.diagnostic()
@@ -324,7 +331,7 @@ internal class SettingsState(
     private inline fun <T> readDataMetric(read: () -> T?): T? = try {
         read()
     } catch (e: Exception) {
-        Log.w("X", "读取数据概览失败", e)
+        XLog.w("X", "读取数据概览失败：${XLog.errorType(e)}")
         null
     }
 
@@ -577,6 +584,7 @@ internal class SettingsState(
             val switchable = !spec.locked && (!spec.requiresHostApis || hostInternalsAllowed)
             val kind = when {
                 spec.id == WeChatFeatures.API_MESSAGE.id -> FeatureKind.API
+                spec.id == WeChatFeatures.SCHEDULED_SEND.id -> FeatureKind.SCHEDULED_SEND
                 spec.group == "AI" -> FeatureKind.AI
                 spec.configKey == XConfig.KEY_ANTI_REVOKE -> FeatureKind.ANTI_REVOKE
                 spec.configKey == XConfig.KEY_MESSAGE_TIME -> FeatureKind.MESSAGE_TIME
@@ -594,11 +602,14 @@ internal class SettingsState(
                 spec.id == WeChatFeatures.AUTO_RED_PACKET.id ||
                         spec.id == WeChatFeatures.AUTO_RECEIVE_TRANSFER.id -> FeatureKind.PAYMENT
                 spec == WeChatFeatures.MOMENTS_SOURCE -> FeatureKind.MOMENTS_SOURCE
+                spec.id == WeChatFeatures.GROUP_ACTIVITY.id -> FeatureKind.GROUP_ACTIVITY
+                spec.id == WeChatFeatures.MESSAGE_TAIL.id -> FeatureKind.MESSAGE_TAIL
                 spec.id == WeChatFeatures.REPEAT_MESSAGE.id -> FeatureKind.REPEAT_MESSAGE
                 spec.id == WeChatFeatures.VOICE_FORWARD.id -> FeatureKind.VOICE_FORWARD
                 spec.id == WeChatFeatures.FAKE_VOICE_DURATION.id -> FeatureKind.FAKE_VOICE_DURATION
                 spec.id == WeChatFeatures.AUTO_ORIGINAL_IMAGE.id -> FeatureKind.AUTO_ORIGINAL_IMAGE
                 spec.id == WeChatFeatures.WECHAT_STEP.id -> FeatureKind.WECHAT_STEP
+                spec.id == WeChatFeatures.FRIEND_CHECK.id -> FeatureKind.FRIEND_CHECK
                 else -> FeatureKind.GENERIC
             }
             val enabled = spec.locked || (featureStates[spec.id] ?: spec.defaultEnabled)
@@ -631,6 +642,7 @@ internal class SettingsState(
     }
 
     private fun applyText(current: ChatUi, key: String, value: String): ChatUi = when (key) {
+        XSettings.KEY_GROUP_ACTIVITY -> current.copy(groupActivity = value)
         XSettings.KEY_ANTI_REVOKE_NOTICE_TEXT -> current.copy(noticeText = value)
         XSettings.KEY_ANTI_REVOKE_TIME_FORMAT -> current.copy(noticeTimeFormat = value)
         XSettings.KEY_TIME_POSITION -> current.copy(timePosition = value)
@@ -647,6 +659,7 @@ internal class SettingsState(
     private fun applyMomentsText(current: MomentsUi, key: String, value: String): MomentsUi =
             when (key) {
                 XSettings.KEY_MOMENTS_SOURCE_LABEL -> current.copy(sourceLabel = value)
+                XSettings.KEY_MESSAGE_TAIL_SOURCE_LABEL -> current.copy(messageTailSourceLabel = value)
                 XSettings.KEY_MOMENTS_DETAIL_TEXT_FORMAT -> current.copy(textFormat = value)
                 XSettings.KEY_MOMENTS_DETAIL_TIME_FORMAT -> current.copy(timeFormat = value)
                 XSettings.KEY_MOMENTS_DETAIL_DELETED_MARK -> current.copy(deletedMark = value)
@@ -711,6 +724,7 @@ internal class SettingsState(
                     activity.contentResolver, preferences, uri, hostId,
                     ai.takeIf { aiCount > 0 }, api.takeIf { apiCount > 0 }
             )
+            XLog.i("X-Menu", "导出配置：模块设置 $count 项，AI $aiCount 个，通用接口 $apiCount 个")
             buildString {
                 append("已导出${count}项模块设置")
                 if (aiCount > 0) append("、${aiCount}个 AI 接口")
@@ -783,6 +797,7 @@ internal class SettingsState(
                     }
                 }
             }
+            XLog.i("X-Menu", "导入配置：模块设置 $count 项，AI $aiCount 个，通用接口 $apiCount 个")
             if (count == 0 && aiCount == 0 && apiCount == 0) "未导入任何配置"
             else buildString {
                 append("已导入${count}项模块设置")
@@ -881,7 +896,7 @@ internal class SettingsState(
         themeMode = ThemeMode.from(preferences.getString(XSettings.KEY_THEME, null))
         logLevel = XLog.Level.fromId(preferences.getString(XSettings.KEY_LOG_LEVEL, null))
         XLog.setLevel(logLevel)
-        XLog.setVerbose(logLevel.minPriority <= Log.DEBUG)
+        XLog.setVerbose(logLevel.minPriority <= XLog.Level.DEBUG.minPriority)
         navPrefs = readNavPrefs()
         featureStates = FeatureRegistry.of(hostId).filter { it.toggleable }.associate { spec ->
             spec.id to preferences.getBoolean(spec.configKey, spec.defaultEnabled)
@@ -906,6 +921,7 @@ internal class SettingsState(
                 antiRevokeEnabled = antiRevokeSpec()?.let { spec ->
                     featureStates[spec.id] ?: spec.defaultEnabled
                 } ?: false,
+                groupActivity = rawOrBlank(XSettings.KEY_GROUP_ACTIVITY),
                 swipeQuote = preferences.getBoolean(XSettings.KEY_SWIPE_QUOTE, false),
                 swipeRepeat = preferences.getBoolean(XSettings.KEY_SWIPE_REPEAT, false),
                 chatVoiceForwardEnabled = preferences.getBoolean(
@@ -948,6 +964,9 @@ internal class SettingsState(
                 autoOriginalSend = preferences.getBoolean(
                         XSettings.KEY_AUTO_ORIGINAL_SEND, XSettings.DEFAULT_AUTO_ORIGINAL_SEND
                 ),
+                autoOriginalLive = preferences.getBoolean(
+                        XSettings.KEY_AUTO_ORIGINAL_LIVE, XSettings.DEFAULT_AUTO_ORIGINAL_LIVE
+                ),
                 autoOriginalView = preferences.getBoolean(
                         XSettings.KEY_AUTO_ORIGINAL_VIEW, XSettings.DEFAULT_AUTO_ORIGINAL_VIEW
                 )
@@ -957,6 +976,11 @@ internal class SettingsState(
     private fun refreshMoments() {
         moments = MomentsUi(
                 sourceLabel = rawOrBlank(XSettings.KEY_MOMENTS_SOURCE_LABEL),
+                sourceRandom = preferences.getBoolean(XSettings.KEY_MOMENTS_SOURCE_RANDOM, false),
+                messageTailSourceLabel = rawOrBlank(XSettings.KEY_MESSAGE_TAIL_SOURCE_LABEL),
+                messageTailSourceRandom = preferences.getBoolean(
+                        XSettings.KEY_MESSAGE_TAIL_SOURCE_RANDOM, false
+                ),
                 bottomDetailEnabled = featureStates[WeChatFeatures.MOMENTS_BOTTOM_DETAIL.id]
                         ?: WeChatFeatures.MOMENTS_BOTTOM_DETAIL.defaultEnabled,
                 textFormat = rawOrBlank(XSettings.KEY_MOMENTS_DETAIL_TEXT_FORMAT),
@@ -1029,7 +1053,7 @@ internal class SettingsState(
                 com.x.host.HostRegistry.find(activity.packageName)?.label ?: "宿主"
         )
     } catch (t: Throwable) {
-        Log.w("X", "读取宿主版本失败", t)
+        XLog.w("X", "读取宿主版本失败：${XLog.errorType(t)}")
         null
     }
 }

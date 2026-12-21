@@ -47,6 +47,18 @@ object WeChatFeatures {
             configKey = "feature_message_time_enabled"
     )
 
+    /** 消息小尾巴。 */
+    val MESSAGE_TAIL = FeatureSpec(
+            id = "message_tail",
+            label = "消息小尾巴",
+            summary = "发送文字消息时附带应用来源栏",
+            defaultEnabled = false,
+            requiredTargets = listOf("send_text_entry", "send_text_extract"),
+            hostId = HOST_ID,
+            group = "CHAT",
+            configKey = XConfig.KEY_MESSAGE_TAIL
+    )
+
     /** 显示原始 ID。 */
     val PROFILE_ID = FeatureSpec(
             id = "profile_id",
@@ -99,6 +111,25 @@ object WeChatFeatures {
             hostId = HOST_ID,
             group = "OTHER",
             configKey = "feature_group_member_history_enabled"
+    )
+
+    /** 群成员动态。 */
+    val GROUP_ACTIVITY = FeatureSpec(
+            id = "group_activity",
+            label = "群成员动态",
+            summary = "提醒群昵称变化和成员退群",
+            defaultEnabled = false,
+            requiredTargets = listOf(
+                    "chatroom_memberlist_write", "chatroom_roomdata_write", "system_notice_insert",
+                    "group_activity_link", "message_identity", "message_insert"
+            ),
+            optionalTargets = listOf(
+                    "display_name", "ai_text_scene", "net_scene_queue",
+                    "ai_contact_exclusions", "ai_contact_invisible", "chat_bind"
+            ),
+            hostId = HOST_ID,
+            group = "OTHER",
+            configKey = "feature_group_activity_enabled"
     )
 
     val MOMENTS_SOURCE = FeatureSpec(
@@ -521,10 +552,44 @@ object WeChatFeatures {
             configKey = "feature_wechat_step_enabled"
     )
 
+    /** 好友删除检测。 */
+    val FRIEND_CHECK = FeatureSpec(
+            id = "friend_check",
+            label = "好友删除检测",
+            summary = "检测单向好友，可自动打标签或删除",
+            defaultEnabled = XConfig.DEFAULT_FRIEND_CHECK,
+            requiredTargets = listOf(
+                    "remittance_scene", "remittance_callback", "contact_delete",
+                    "contact_label_list", "contact_label_add", "contact_label_apply",
+                    "profile_contact_init", "net_scene_queue"
+            ),
+            hostId = HOST_ID,
+            group = "OTHER",
+            configKey = XConfig.KEY_FRIEND_CHECK
+    )
+
+    /** 定时发送。 */
+    val SCHEDULED_SEND = FeatureSpec(
+            id = "scheduled_send",
+            label = "定时发送",
+            summary = "按设定时间自动发送聊天内容",
+            defaultEnabled = XConfig.DEFAULT_SCHEDULED_SEND,
+            requiredTargets = listOf(
+                    "ai_text_scene", "net_scene_queue",
+                    "scheduled_send_image", "scheduled_send_video",
+                    "scheduled_send_file"
+            ),
+            hostId = HOST_ID,
+            group = "AI",
+            configKey = XConfig.KEY_SCHEDULED_SEND
+    )
+
     /** 全部功能。 */
     val all: List<FeatureSpec> = listOf(
-            HOST_DIAGNOSTICS, ANTI_REVOKE, MESSAGE_TIME,
+            HOST_DIAGNOSTICS, ANTI_REVOKE, MESSAGE_TIME, MESSAGE_TAIL,
             PROFILE_ID, REAL_NAME_TAIL, GROUP_MEMBER_INVITER, GROUP_MEMBER_HISTORY,
+            GROUP_ACTIVITY,
+            FRIEND_CHECK,
             MOMENTS_SOURCE, REPEAT_MESSAGE, EMOJI_SAVE, VOICE_FORWARD,
             FAKE_VOICE_DURATION, EDIT_MESSAGE, CALL_MEDIA_LIMIT, TYPING_REPORT_BLOCK,
             REMOVE_FORWARD_LIMIT,
@@ -538,7 +603,7 @@ object WeChatFeatures {
             FAKE_BALANCE, RED_PACKET_DETAILS, AUTO_RED_PACKET, AUTO_RECEIVE_TRANSFER,
             FAKE_SCAN_CAMERA, DISABLE_HOT_UPDATE,
             AUTO_ORIGINAL_IMAGE,
-            PLUS_MENU, SETTINGS_ENTRY, AI_SUMMARY, AI_REPLY, API_MESSAGE
+            PLUS_MENU, SETTINGS_ENTRY, AI_SUMMARY, AI_REPLY, API_MESSAGE, SCHEDULED_SEND
     )
 
     init {

@@ -7,6 +7,7 @@ import java.util.Locale
 
 internal data class ChatUi(
         val antiRevokeEnabled: Boolean = false,
+        val groupActivity: String = "",
         val swipeQuote: Boolean = false,
         val swipeRepeat: Boolean = false,
         val chatVoiceForwardEnabled: Boolean = true,
@@ -29,6 +30,7 @@ internal data class ChatUi(
         val fakeVoiceDurationMs: String = "",
         val fakeVoiceDurationApplyForward: Boolean = false,
         val autoOriginalSend: Boolean = true,
+        val autoOriginalLive: Boolean = true,
         val autoOriginalView: Boolean = true
 )
 
@@ -46,6 +48,7 @@ internal enum class FeatureKind {
     API,
     ANTI_REVOKE,
     MESSAGE_TIME,
+    MESSAGE_TAIL,
     MOMENTS_BOTTOM_DETAIL,
     SNS_ANTI_RECALL,
     FAKE_SNS,
@@ -56,12 +59,15 @@ internal enum class FeatureKind {
     RED_PACKET_DETAILS,
     PAYMENT,
     MOMENTS_SOURCE,
+    GROUP_ACTIVITY,
     REPEAT_MESSAGE,
     VOICE_FORWARD,
     FAKE_VOICE_DURATION,
     AUTO_ORIGINAL_IMAGE,
+    FRIEND_CHECK,
     WECHAT_STEP,
     DIAGNOSTICS,
+    SCHEDULED_SEND,
     GENERIC
 }
 
@@ -93,6 +99,9 @@ internal data class ToolsUi(
 
 internal data class MomentsUi(
         val sourceLabel: String = "",
+        val sourceRandom: Boolean = false,
+        val messageTailSourceLabel: String = "",
+        val messageTailSourceRandom: Boolean = false,
         val bottomDetailEnabled: Boolean = false,
         val textFormat: String = "",
         val timeFormat: String = "",
@@ -109,12 +118,13 @@ internal fun FeatureUi.listSummary(): String {
 
 internal fun FeatureUi.sectionTitle(): String = when (id) {
     "emoji_save", "voice_forward", "fake_voice_duration", "call_media_limit", "auto_original_image" -> "语音与图片"
-    "profile_id", "real_name_tail", "group_member_inviter", "group_member_history" -> "好友与群聊"
+    "profile_id", "real_name_tail", "group_member_inviter", "group_member_history", "group_activity", "friend_check" -> "好友与群聊"
     "tablet_mode", "ext_device_login", "disable_hot_update" -> "设备与登录"
     "plus_menu", "settings_entry", "qq_settings_entry" -> "模块入口"
     "mini_program_splash_ads", "mini_program_video_ads", "mini_program_embedded_ads" -> "小程序"
     "article_ads", "official_feed_ads" -> "公众号"
     "remove_moments_ads" -> "朋友圈"
+    "scheduled_send" -> "定时发送"
     else -> when (group) {
         FeatureGroup.CHAT -> "聊天消息"
         FeatureGroup.OTHER -> "实用工具"
@@ -137,8 +147,8 @@ internal class FeatureSearch(features: List<FeatureUi>) {
     }
 }
 
-internal fun FeatureUi.onFeatureTab(): Boolean =
-        kind != FeatureKind.AI && kind != FeatureKind.API && kind != FeatureKind.DIAGNOSTICS
+internal fun FeatureUi.onFeatureTab(): Boolean = kind != FeatureKind.AI && kind != FeatureKind.API &&
+        kind != FeatureKind.DIAGNOSTICS && kind != FeatureKind.SCHEDULED_SEND
 
 internal fun featureTabItems(features: List<FeatureUi>): List<FeatureUi> =
         features.filter(FeatureUi::onFeatureTab)

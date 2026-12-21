@@ -37,6 +37,8 @@ internal fun AiConversationDialog(
         conversationReady: Boolean = true,
         talker: String = "",
         apiEnabled: Boolean = false,
+        scheduledEnabled: Boolean = false,
+        onSchedule: ((String) -> Unit)? = null,
         sendText: (String, (Result<Boolean>) -> Unit) -> AiCancellation = { _, callback ->
             callback(Result.failure(IllegalStateException("文字发送通道未就绪"))); AiCancellation {}
         },
@@ -255,6 +257,13 @@ internal fun AiConversationDialog(
                             enabled = summaryEnabled && !operation.busy, onClick = { task = AiTask.SUMMARY; step = AiDialogStep.RANGE; message = "" })
                     XArrowRow("调用 API", if (apiEnabled) "选择接口生成结果" else "请先在设置中开启", icon = XIcons.Link,
                             enabled = apiEnabled && !operation.busy, onClick = { step = AiDialogStep.API; message = "" })
+                    if (onSchedule != null) {
+                        XArrowRow("定时发送", if (scheduledEnabled) "设定时间自动发送消息" else "请先在设置中开启",
+                                icon = XIcons.Clock, enabled = scheduledEnabled && !operation.busy, onClick = {
+                            onSchedule.invoke(conversation)
+                            close()
+                        })
+                    }
                     XSwitchRow("自动回复", if (!replyEnabled) "请先在设置中开启" else if (group) "本群仅 @我时回复" else "回复此好友的新文字",
                             icon = XIcons.Members, checked = selected, enabled = replyEnabled && !operation.busy, onCheckedChange = { value ->
                                 operation.start("正在保存", { callback -> toggleReply(value, callback) }) { response ->

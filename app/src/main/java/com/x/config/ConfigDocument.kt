@@ -28,10 +28,12 @@ internal object ConfigDocument {
             XSettings.KEY_CHAT_VOICE_FORWARD, XSettings.KEY_CHAT_VOICE_SAVE,
             XSettings.KEY_FAVORITE_VOICE_FORWARD, XSettings.KEY_FAVORITE_VOICE_SAVE,
             XSettings.KEY_FAKE_VOICE_DURATION_APPLY_FORWARD, XSettings.KEY_AUTO_ORIGINAL_SEND,
-            XSettings.KEY_AUTO_ORIGINAL_VIEW, XSettings.KEY_MOMENTS_DETAIL_HIDE_GROUP,
+            XSettings.KEY_AUTO_ORIGINAL_LIVE, XSettings.KEY_AUTO_ORIGINAL_VIEW, XSettings.KEY_MOMENTS_DETAIL_HIDE_GROUP,
             XSettings.KEY_FAKE_LOCATION_APPLET, XSettings.KEY_EXT_LOGIN_SYNC_RECENT,
-            XSettings.KEY_EXT_LOGIN_AUTO_DEVICE)
-    private val wechatStrings = setOf(XSettings.KEY_MOMENTS_SOURCE_LABEL, XSettings.KEY_FAKE_VOICE_DURATION_MS,
+            XSettings.KEY_EXT_LOGIN_AUTO_DEVICE, XSettings.KEY_MOMENTS_SOURCE_RANDOM,
+            XSettings.KEY_MESSAGE_TAIL_SOURCE_RANDOM)
+    private val wechatStrings = setOf(XSettings.KEY_GROUP_ACTIVITY, XSettings.KEY_MOMENTS_SOURCE_LABEL,
+            XSettings.KEY_MESSAGE_TAIL_SOURCE_LABEL, XSettings.KEY_FAKE_VOICE_DURATION_MS,
             XSettings.KEY_MOMENTS_DETAIL_TEXT_FORMAT, XSettings.KEY_MOMENTS_DETAIL_TIME_FORMAT,
             XSettings.KEY_MOMENTS_DETAIL_DELETED_MARK, XSettings.KEY_SNS_FAKE_LIKE_COUNT,
             XSettings.KEY_FAKE_LOCATION_LAT, XSettings.KEY_FAKE_LOCATION_LNG, XSettings.KEY_FAKE_LOCATION_NAME,
@@ -101,9 +103,11 @@ internal object ConfigDocument {
                 } else {
                     require(primitive.isString && primitive.content.length <= MAX_STRING) { "配置类型或长度错误：$key" }
                     val text = primitive.content
+                    if (key == XSettings.KEY_GROUP_ACTIVITY) com.x.feature.wechat.GroupActivityPolicy.validate(text)
                     val valid = when (key) {
                         XSettings.KEY_TIME_POSITION -> text in setOf("above", "below")
-                        XSettings.KEY_MOMENTS_SOURCE_LABEL -> com.x.feature.wechat.SourceLabel.parse(text) != null
+                        XSettings.KEY_MOMENTS_SOURCE_LABEL, XSettings.KEY_MESSAGE_TAIL_SOURCE_LABEL ->
+                                com.x.feature.wechat.SourceLabel.parse(text) != null
                         XSettings.KEY_MESSAGE_TIME_TEXT_SIZE, XSettings.KEY_MESSAGE_TIME_MARGIN_H,
                         XSettings.KEY_MESSAGE_TIME_MARGIN_V -> XSettings.messageTimeDimension(key, text) != null
                         XSettings.KEY_WECHAT_STEP_AUTO_STEP -> text.toIntOrNull()?.let { it in 0..XConfig.MAX_WECHAT_STEP_AUTO_STEP } == true

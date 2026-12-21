@@ -89,6 +89,9 @@ class ChatDisplayTest {
     @Test fun backupSeparatesHosts() {
         val common = mapOf(XSettings.KEY_TIME_POSITION to "above")
         val values = common + mapOf(XSettings.KEY_MOMENTS_SOURCE_LABEL to SourceLabel.presets.first().encoded,
+                XSettings.KEY_MESSAGE_TAIL_SOURCE_LABEL to SourceLabel.presets.last().encoded,
+                XSettings.KEY_MOMENTS_SOURCE_RANDOM to true,
+                XSettings.KEY_MESSAGE_TAIL_SOURCE_RANDOM to true,
                 WeChatFeatures.MOMENTS_SOURCE.configKey to true)
         assertEquals(values, ConfigDocument.decode(ConfigDocument.encode(values, "wechat"), "wechat"))
         assertEquals(common, ConfigDocument.decode(ConfigDocument.encode(values, "qq"), "qq"))

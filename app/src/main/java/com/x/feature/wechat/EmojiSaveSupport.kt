@@ -32,14 +32,14 @@ object EmojiSaveSupport {
     fun save(context: Context, loader: ClassLoader, imgPath: String?, content: String?): String? {
         val data = resolve(context, loader, imgPath, content)
         if (data == null || data.isEmpty()) {
-            XLog.w(TAG, "表情数据为空：图片路径 $imgPath")
+            XLog.w(TAG, "表情数据为空：路径长度 ${imgPath?.length ?: 0}")
             return null
         }
         val file = MediaSave.save(context, "Emoji", data, MediaSave.extOf(data)) ?: run {
             XLog.w(TAG, "表情落盘失败")
             return null
         }
-        XLog.i(TAG, "表情已保存：${file.absolutePath} ${data.size} 字节")
+        XLog.i(TAG, "表情已保存：${file.name} ${data.size} 字节")
         return file.absolutePath
     }
 
@@ -91,7 +91,7 @@ object EmojiSaveSupport {
         }
         val md5 = md5Of(path, content)
         if (md5.isEmpty()) {
-            XLog.w(TAG, "表情缺少 md5: 图片路径 $path")
+            XLog.w(TAG, "表情缺少 md5: 路径长度 ${path.length}")
             return null
         }
         val base = accPath(context)
@@ -262,7 +262,7 @@ object EmojiSaveSupport {
         return try {
             file.readBytes()
         } catch (throwable: Throwable) {
-            XLog.w(TAG, "读取表情失败：${file.absolutePath} ${throwable.message}")
+            XLog.w(TAG, "读取表情失败：${file.name} ${throwable.javaClass.simpleName}")
             null
         }
     }

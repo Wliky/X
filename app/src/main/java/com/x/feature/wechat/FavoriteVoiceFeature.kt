@@ -280,7 +280,7 @@ class FavoriteVoiceFeature {
                 } else {
                     val saved = VoicePathSupport.saveAsMp3(activity, activity.classLoader, sourcePath)
                             ?: throw java.io.IOException("转码结果为空")
-                    XLog.i(TAG, "收藏语音已保存：" + saved.absolutePath)
+                    XLog.i(TAG, "收藏语音已保存：${saved.name}")
                     XDiagnostics.hit(context.diagnostics, WeChatFeatures.VOICE_FORWARD.id)
                     toast(activity, "已保存：" + saved.absolutePath)
                 }

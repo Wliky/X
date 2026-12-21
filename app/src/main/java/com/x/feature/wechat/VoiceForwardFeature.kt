@@ -110,7 +110,7 @@ class VoiceForwardFeature : Feature {
         Thread({
             try {
                 val output = VoicePathSupport.saveAsMp3OrThrow(app, loader, imagePath)
-                XLog.i(TAG, "语音已保存：${output.absolutePath}")
+                XLog.i(TAG, "语音已保存：${output.name}")
                 main.post { UiSupport.toast(context, "已保存：" + output.absolutePath) }
             } catch (t: Throwable) {
                 XLog.e(TAG, "保存语音失败", t)

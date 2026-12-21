@@ -14,9 +14,9 @@ class FeatureRegistryTest {
 
     @Test
     fun `每个宿主的清单数量固定`() {
-        assertEquals(43, WeChatFeatures.all.size)
+        assertEquals(47, WeChatFeatures.all.size)
         assertEquals(6, FeatureRegistry.of(FeatureRegistry.QQ).size)
-        assertEquals(49, FeatureRegistry.all.size)
+        assertEquals(53, FeatureRegistry.all.size)
     }
 
     @Test
@@ -48,6 +48,13 @@ class FeatureRegistryTest {
         assertTrue(WeChatFeatures.SETTINGS_ENTRY.locked)
         assertTrue(WeChatFeatures.PLUS_MENU.defaultEnabled)
         assertTrue(WeChatFeatures.SETTINGS_ENTRY.defaultEnabled)
+    }
+
+    @Test
+    fun `除加号菜单外可切换功能默认关闭`() {
+        val toggleable = (WeChatFeatures.all + QqFeatures.all)
+                .filter { it.toggleable && !it.locked && it.id != WeChatFeatures.PLUS_MENU.id }
+        assertTrue(toggleable.all { !it.defaultEnabled })
     }
 
     @Test

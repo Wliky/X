@@ -16,26 +16,32 @@ internal fun FeatureUi.listIcon(): ImageVector = when (id) {
     "block_typing_report" -> XIcons.TypingOff
     "remove_forward_limit" -> XIcons.Forward
     "auto_original_image" -> XIcons.Image
-    "remove_moments_ads" -> XIcons.AdsOff
+    "remove_moments_ads" -> XIcons.Moments
     "moments_bottom_detail" -> XIcons.Clock
     "sns_anti_recall" -> XIcons.Shield
     "fake_sns_like" -> XIcons.Heart
     "fake_sns_comment" -> XIcons.Messages
-    "mini_program_splash_ads", "qq_splash_ad",
-    "mini_program_video_ads", "mini_program_embedded_ads",
-    "article_ads", "official_feed_ads" -> XIcons.AdsOff
+    "mini_program_splash_ads", "qq_splash_ad" -> XIcons.Clear
+    "mini_program_video_ads" -> XIcons.Video
+    "mini_program_embedded_ads" -> XIcons.GridView
+    "article_ads" -> XIcons.Document
+    "official_feed_ads" -> XIcons.ListView
     "profile_id" -> XIcons.IdCard
     "real_name_tail" -> XIcons.AuthenticityCheck
-    "moments_source" -> XIcons.Link
-    "group_member_inviter", "group_member_history" -> XIcons.Members
+    "moments_source", "message_tail" -> XIcons.Source
+    "group_member_inviter" -> XIcons.Profile
+    "group_member_history" -> XIcons.ListView
+    "group_activity" -> XIcons.Notifications
+    "friend_check" -> XIcons.RemoveContact
     "tablet_mode" -> XIcons.Tablet
     "ext_device_login" -> XIcons.DeviceCheck
     "fake_location" -> XIcons.Location
     "wechat_step" -> XIcons.Steps
     "game_emoji" -> XIcons.Dice
-    "fake_balance" -> XIcons.Wallet
-    "red_packet_details", "auto_red_packet" -> XIcons.RedPacket
-    "auto_receive_transfer" -> XIcons.Wallet
+    "fake_balance" -> XIcons.Currency
+    "red_packet_details" -> XIcons.Financial
+    "auto_red_packet" -> XIcons.RedPacket
+    "auto_receive_transfer" -> XIcons.CurrencyConversion
     "fake_scan_camera" -> XIcons.Scan
     "disable_hot_update" -> XIcons.UpdateOff
     "plus_menu" -> XIcons.AddCircle
@@ -43,6 +49,7 @@ internal fun FeatureUi.listIcon(): ImageVector = when (id) {
     "host_diagnostics", "qq_host_diagnostics" -> XIcons.Diagnostics
     "ai_chat_summary" -> XIcons.Notes
     "ai_auto_reply" -> XIcons.Send
+    "scheduled_send" -> XIcons.Clock
     else -> group.icon()
 }
 

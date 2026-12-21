@@ -445,22 +445,13 @@ class AntiRevokeFeature : Feature {
     private fun refreshChatAdapter() {
         val adapter = chatAdapter ?: return
         val refresh = Runnable {
-            try {
-                val handle = adapter.javaClass.getMethod("d1")
-                handle.isAccessible = true
-                handle.invoke(adapter)
-                XLog.i(TAG, "刷新聊天列表：已调用 handleMsgChange")
-                return@Runnable
-            } catch (t: Throwable) {
-                XLog.w(TAG, "刷新聊天列表 d1 失败：$t")
+            val entry = when {
+                callVoid(adapter, "g1") -> "g1"
+                callVoid(adapter, "notifyDataSetChanged") -> "notifyDataSetChanged"
+                else -> null
             }
-            try {
-                val notify = adapter.javaClass.getMethod("notifyDataSetChanged")
-                notify.invoke(adapter)
-                XLog.i(TAG, "刷新聊天列表：已通知适配器 ${adapter.javaClass.name}")
-            } catch (t: Throwable) {
-                XLog.w(TAG, "刷新聊天列表失败：$t")
-            }
+            if (entry == null) XLog.w(TAG, "刷新聊天列表：无可用入口")
+            else XLog.i(TAG, "刷新聊天列表：已调用 $entry")
         }
         if (Looper.myLooper() == Looper.getMainLooper()) {
             refresh.run()
@@ -468,6 +459,18 @@ class AntiRevokeFeature : Feature {
             Handler(Looper.getMainLooper()).post(refresh)
         }
     }
+
+    /** 调用适配器的无参 void 方法。 */
+    private fun callVoid(adapter: Any, name: String): Boolean =
+            try {
+                val method = adapter.javaClass.getMethod(name)
+                if (method.returnType != Void.TYPE) return false
+                method.isAccessible = true
+                method.invoke(adapter)
+                true
+            } catch (_: Throwable) {
+                false
+            }
 
     private fun renderNotice(
             template: String,

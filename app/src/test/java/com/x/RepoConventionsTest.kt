@@ -70,7 +70,43 @@ class RepoConventionsTest {
         assertEquals("站点更新日志缺少当前版本", buildVersion, siteVersion)
     }
 
-    /** 更新日志副标题只占一行，宽度按全角 1、半角 0.55 计。 */
+    /** 更新日志条目说明保持在 30-40 字。 */
+    @Test
+    fun changelogItemsStayConcise() {
+        val items = changelogItems(root())
+        assertTrue("没有读到更新日志条目", items.isNotEmpty())
+        val invalid = items.filter { (_, summary) -> summary.length !in CHANGELOG_ITEM_MIN..CHANGELOG_ITEM_MAX }
+                .map { (title, summary) -> "$title(${summary.length})" }
+        assertEquals("更新日志条目字数超出范围: $invalid", emptyList<String>(), invalid)
+    }
+
+    /** 站点更新日志与界面更新日志逐条同步。 */
+    @Test
+    fun siteChangelogMatchesUiChangelog() {
+        val expected = changelogItems(root())
+        val text = File(root(), "site/docs/changelog.md").readText()
+        val actual = Regex("(?m)^-\\s+\\*\\*([^*]+)\\*\\*[： ]?(.*)$").findAll(text)
+                .map { it.groupValues[1].trim() to it.groupValues[2].trim() }
+                .toList()
+        assertEquals("站点更新日志与 Changelog.kt 不同步", expected, actual)
+    }
+
+    /** 功能列表摘要保持单行宽度。 */
+    @Test
+    fun featureSummariesFitOneLine() {
+        val summaries = listOf(
+                "app/src/main/java/com/x/feature/wechat/WeChatFeatures.kt",
+                "app/src/main/java/com/x/feature/qq/QqFeatures.kt"
+        ).flatMap { path ->
+            Regex("summary\\s*=\\s*\"([^\"]*)\"").findAll(File(root(), path).readText())
+                    .map { it.groupValues[1] }
+                    .toList()
+        }
+        assertTrue("没有读到功能摘要", summaries.isNotEmpty())
+        val wide = summaries.filter { displayWidth(it) > SUMMARY_WIDTH_LIMIT }
+        assertEquals("功能摘要超出一行: $wide", emptyList<String>(), wide)
+    }
+
     @Test
     fun changelogSummariesFitOneLine() {
         val text = File(root(), "app/src/main/java/com/x/ui/Changelog.kt").readText()
@@ -78,10 +114,26 @@ class RepoConventionsTest {
                 .map { it.groupValues[1] }
                 .toList()
         assertTrue("没有读到更新日志摘要", summaries.isNotEmpty())
-        val wide = summaries.filter { summary -> summary.sumOf {
-            if (it.code < 0x2E80) 0.55 else 1.0
-        } > SUMMARY_WIDTH_LIMIT }
+        val wide = summaries.filter { displayWidth(it) > SUMMARY_WIDTH_LIMIT }
         assertEquals("摘要超出一行: $wide", emptyList<String>(), wide)
+    }
+
+    /** 从 Changelog.kt 读取全部条目标题与说明。 */
+    private fun changelogItems(root: File): List<Pair<String, String>> {
+        val text = File(root, "app/src/main/java/com/x/ui/Changelog.kt").readText()
+        return Regex("ChangelogItem\\(\"([^\"]+)\",\\s*\"((?:[^\"\\\\]|\\\\.)*)\"\\)").findAll(text)
+                .map { match ->
+                    val summary = match.groupValues[2]
+                            .replace("\\\"", "\"")
+                            .replace("\\\\", "\\")
+                    match.groupValues[1] to summary
+                }
+                .toList()
+    }
+
+    /** 按全角 1、半角 0.55 计算展示宽度。 */
+    private fun displayWidth(text: String): Double = text.sumOf {
+        if (it.code < 0x2E80) 0.55 else 1.0
     }
 
     /** 读取首个匹配的版本号。 */
@@ -105,5 +157,9 @@ class RepoConventionsTest {
     private companion object {
         /** 副标题单行宽度上限，按全角字符计。 */
         const val SUMMARY_WIDTH_LIMIT = 18.0
+
+        /** 更新日志条目完整说明的字数范围。 */
+        const val CHANGELOG_ITEM_MIN = 30
+        const val CHANGELOG_ITEM_MAX = 40
     }
 }

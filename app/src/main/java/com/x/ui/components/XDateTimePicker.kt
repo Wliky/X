@@ -19,8 +19,8 @@ import top.yukonga.miuix.kmp.basic.NumberPicker
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private val DATE_TIME_FORMAT = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm")
-private val TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm")
+private val DATE_TIME_FORMAT = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss")
+private val TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm:ss")
 
 /** 日期时间选择：日期、时间两段拨轮，底部显示完整时间。 */
 @Composable
@@ -44,13 +44,15 @@ internal fun XDateTimePicker(value: LocalDateTime, onChange: (LocalDateTime) -> 
                         range = 0..23, label = { "${it}时" }, visibleItemCount = 3)
                 NumberPicker(value.minute, { onChange(value.withMinute(it)) }, Modifier.weight(1f),
                         range = 0..59, label = { "${it}分" }, visibleItemCount = 3)
+                NumberPicker(value.second, { onChange(value.withSecond(it)) }, Modifier.weight(1f),
+                        range = 0..59, label = { "${it}秒" }, visibleItemCount = 3)
             }
         }
         XPickerCaption(DATE_TIME_FORMAT.format(value))
     }
 }
 
-/** 时分拨轮和当前时间。 */
+/** 时分秒拨轮和当前时间。 */
 @Composable
 internal fun XTimePicker(value: LocalTime, onChange: (LocalTime) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -59,6 +61,8 @@ internal fun XTimePicker(value: LocalTime, onChange: (LocalTime) -> Unit) {
                     range = 0..23, label = { "${it}时" }, visibleItemCount = 3)
             NumberPicker(value.minute, { onChange(value.withMinute(it)) }, Modifier.weight(1f),
                     range = 0..59, label = { "${it}分" }, visibleItemCount = 3)
+            NumberPicker(value.second, { onChange(value.withSecond(it)) }, Modifier.weight(1f),
+                    range = 0..59, label = { "${it}秒" }, visibleItemCount = 3)
         }
         XPickerCaption(TIME_FORMAT.format(value))
     }

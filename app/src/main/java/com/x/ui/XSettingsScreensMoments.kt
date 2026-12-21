@@ -180,39 +180,81 @@ internal fun SnsFakeDetailScreen(
 @Composable
 internal fun MomentsSourceDetailScreen(
         moments: MomentsUi, feature: FeatureUi, onToggle: (String, Boolean) -> Unit,
-        onUpdate: (String, String) -> Unit, scrollBehavior: ScrollBehavior,
-        topInset: Dp, contentBottomPadding: Dp, onBack: () -> Unit
+        onUpdate: (String, String) -> Unit, onUpdateFlag: (String, Boolean) -> Unit,
+        scrollBehavior: ScrollBehavior, topInset: Dp, contentBottomPadding: Dp, onBack: () -> Unit
 ) {
-    val initial = SourceLabel.parse(moments.sourceLabel)
+    SourceLabelDetailScreen(
+            moments, feature, onToggle, onUpdate, onUpdateFlag, scrollBehavior, topInset,
+            contentBottomPadding, onBack,
+            sourceLabel = moments.sourceLabel, sourceRandom = moments.sourceRandom,
+            labelKey = XSettings.KEY_MOMENTS_SOURCE_LABEL, randomKey = XSettings.KEY_MOMENTS_SOURCE_RANDOM,
+            switchSummary = "发布朋友圈时使用所选应用来源",
+            unavailableReason = "当前微信版本的来源设置入口未就绪。"
+    )
+}
+
+@Composable
+internal fun MessageTailDetailScreen(
+        moments: MomentsUi, feature: FeatureUi, onToggle: (String, Boolean) -> Unit,
+        onUpdate: (String, String) -> Unit, onUpdateFlag: (String, Boolean) -> Unit,
+        scrollBehavior: ScrollBehavior, topInset: Dp, contentBottomPadding: Dp, onBack: () -> Unit
+) {
+    SourceLabelDetailScreen(
+            moments, feature, onToggle, onUpdate, onUpdateFlag, scrollBehavior, topInset,
+            contentBottomPadding, onBack,
+            sourceLabel = moments.messageTailSourceLabel, sourceRandom = moments.messageTailSourceRandom,
+            labelKey = XSettings.KEY_MESSAGE_TAIL_SOURCE_LABEL,
+            randomKey = XSettings.KEY_MESSAGE_TAIL_SOURCE_RANDOM,
+            switchSummary = "发送文字消息时附带所选应用来源，对方可见",
+            unavailableReason = "当前微信版本的聊天消息位置未就绪。"
+    )
+}
+
+@Composable
+private fun SourceLabelDetailScreen(
+        moments: MomentsUi, feature: FeatureUi, onToggle: (String, Boolean) -> Unit,
+        onUpdate: (String, String) -> Unit, onUpdateFlag: (String, Boolean) -> Unit,
+        scrollBehavior: ScrollBehavior, topInset: Dp, contentBottomPadding: Dp, onBack: () -> Unit,
+        sourceLabel: String, sourceRandom: Boolean, labelKey: String, randomKey: String,
+        switchSummary: String, unavailableReason: String
+) {
+    val initial = SourceLabel.parse(sourceLabel)
     var enabled by rememberSaveable { mutableStateOf(feature.enabled) }
+    var random by rememberSaveable { mutableStateOf(sourceRandom) }
     var name by rememberSaveable { mutableStateOf(initial?.name.orEmpty()) }
     var id by rememberSaveable { mutableStateOf(initial?.id.orEmpty()) }
     var picking by rememberSaveable { mutableStateOf(false) }
     val value = SourceLabel.encodeInput(id, name)
     val unset = value == ""
-    val preset = if (value.isNullOrEmpty()) null else SourceLabel.presets.firstOrNull {
+    val preset = if (random || value.isNullOrEmpty()) null else SourceLabel.presets.firstOrNull {
         it.id == id.trim() && it.name == name.trim()
     }
     val choices = remember { SourceLabel.presets.map { XChoiceOverlay.Choice(it.id, it.name, it.id) } }
     FeatureSettingsPage(scrollBehavior, topInset, contentBottomPadding, onBack,
-            canSave = value != null, save = {
-                if (value != null && value != moments.sourceLabel) onUpdate(XSettings.KEY_MOMENTS_SOURCE_LABEL, value)
+            canSave = random || value != null, save = {
+                if (!random && value != null && value != sourceLabel) onUpdate(labelKey, value)
+                if (random != sourceRandom) onUpdateFlag(randomKey, random)
                 if (enabled != feature.enabled) onToggle(feature.id, enabled)
             }) {
-        unavailableNotice(feature, "当前微信版本的来源设置入口未就绪。")
+        unavailableNotice(feature, unavailableReason)
         group(title = "开关") {
-            XSwitchRow(feature.title, "发布朋友圈时使用所选应用来源", feature.listIcon(), enabled, feature.switchEnabled) { enabled = it }
+            XSwitchRow(feature.title, switchSummary, feature.listIcon(), enabled, feature.switchEnabled) { enabled = it }
         }
         group(title = "应用来源") {
-            XArrowRow(title = "应用预设", summary = "共 ${SourceLabel.presets.size} 个应用，可搜索选择",
-                    value = if (unset) "未设置" else preset?.name ?: "自定义", icon = XIcons.Link,
-                    onClick = { picking = true })
+            XSwitchRow(title = "随机尾巴", summary = "每次从应用预设中随机使用一个来源",
+                    icon = XIcons.Dice, checked = random, enabled = feature.switchEnabled,
+                    onCheckedChange = { random = it })
+            XArrowRow(title = "应用预设",
+                    summary = if (random) "共 ${SourceLabel.presets.size} 个应用随机选择"
+                    else "共 ${SourceLabel.presets.size} 个应用，可搜索选择",
+                    value = if (random) "随机" else if (unset) "未设置" else preset?.name ?: "自定义",
+                    icon = XIcons.Link, enabled = !random, onClick = { picking = true })
             XTextFieldRow(title = "来源名称", value = name, placeholder = "输入 1～64 个字符",
-                    onValueChange = { name = it }, supportingText = {
+                    enabled = !random, onValueChange = { name = it }, supportingText = {
                         if (!unset && !SourceLabel.validName(it)) "请输入 1～64 个有效字符" else null
                     })
             XTextFieldRow(title = "应用 ID", value = id, placeholder = "wx 或 ww 开头的应用 ID",
-                    onValueChange = { id = it }, supportingText = {
+                    enabled = !random, onValueChange = { id = it }, supportingText = {
                         if (!unset && !SourceLabel.validId(it)) "请填写 wx 或 ww 加 16 位十六进制字符" else null
                     })
         }

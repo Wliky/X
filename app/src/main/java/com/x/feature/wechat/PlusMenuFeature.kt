@@ -36,7 +36,6 @@ class PlusMenuFeature : Feature {
             XLog.w(TAG, "加号菜单点击入口未命中，功能不可用")
             return
         }
-        val config = context.config
         val diagnostics = context.diagnostics
         val id = spec.id
         val injector = PlusMenuInjector(context, click)
@@ -46,25 +45,22 @@ class PlusMenuFeature : Feature {
                 XposedInterface.Hooker { chain ->
                     val args = chain.getArgs().toList()
                     val helper = chain.getThisObject()
-                    if (!FeatureSwitch.on(config, XConfig.KEY_PLUS_MENU, XConfig.DEFAULT_PLUS_MENU)) {
+                    injector.ensure(helper)
+                    val position = Reflect.intOf(args.getOrNull(2)) ?: -1
+                    val kind = injector.ourKindAt(helper, position)
+                    if (kind == null) {
                         chain.proceed()
                     } else {
-                        injector.ensure(helper)
-                        val position = Reflect.intOf(args.getOrNull(2)) ?: -1
-                        if (!injector.isOurs(helper, position)) {
+                        injector.dismiss(helper)
+                        val view = args.filterIsInstance<View>().firstOrNull()
+                        val activity = UiSupport.activityOf(view)
+                        if (activity == null) {
+                            XLog.w(TAG, "菜单点击缺少 Activity，无法打开页面")
                             chain.proceed()
                         } else {
-                            injector.dismiss(helper)
-                            val view = args.filterIsInstance<View>().firstOrNull()
-                            val activity = UiSupport.activityOf(view)
-                            if (activity == null) {
-                                XLog.w(TAG, "菜单点击缺少 Activity，无法打开设置页")
-                                chain.proceed()
-                            } else {
-                                SettingsOverlay.show(activity)
-                                XDiagnostics.hit(diagnostics, id)
-                                null
-                            }
+                            SettingsOverlay.show(activity)
+                            XDiagnostics.hit(diagnostics, id)
+                            null
                         }
                     }
                 },
@@ -94,7 +90,6 @@ internal class PlusMenuInjector(
 
     private var dismissResolved = false
     private var dismissMethod: Method? = null
-    private var appendLogged = false
 
     /** 在适配器创建与菜单填充时机补项。 */
     fun install() {
@@ -137,63 +132,54 @@ internal class PlusMenuInjector(
         return null
     }
 
-    /** 保证菜单数组里有模块项且排在收付款之后。 */
+    /** 保证菜单数组里有启用的入口项且排在收付款之后。 */
     fun ensure(helper: Any?) {
         val items = itemsOf(helper) ?: return
         if (items.size() == 0) return
-        if (!injectEnabled()) {
-            dropOurs(items, helper)
-            return
+        val desired = LinkedHashMap<Int, String>()
+        if (FeatureSwitch.on(context.config, XConfig.KEY_PLUS_MENU, XConfig.DEFAULT_PLUS_MENU)) {
+            desired[ITEM_ID] = TITLE
         }
-        if (containsOurs(items)) {
-            if (reorder(items)) notifyAdapter(helper)
-            return
+        val existing = LinkedHashMap<Int, Any>()
+        val others = ArrayList<Any>()
+        val before = ArrayList<Int>()
+        for (index in 0 until items.size()) {
+            val wrapper = items.valueAt(index)
+            val kind = ourKind(wrapper)
+            before.add(kind ?: 0)
+            if (kind == null) others.add(wrapper)
+            else if (kind in desired) existing[kind] = wrapper
         }
-        val wrapper = newWrapper(helper) ?: run {
-            XLog.w(TAG, "菜单项构造失败，无法追加")
-            return
+        val rebuilt = ArrayList<Any>(others)
+        if (desired.isNotEmpty()) {
+            val wanted = desired.entries.mapNotNull { (kind, title) ->
+                existing[kind] ?: newWrapper(helper, kind, title)
+            }
+            val anchor = rebuilt.indexOfFirst { ANCHOR_TITLE == titleOf(it) }
+            val at = if (anchor >= 0) anchor + 1 else rebuilt.size
+            rebuilt.addAll(at.coerceIn(0, rebuilt.size), wanted)
         }
-        items.put(nextKey(items), wrapper)
-        reorder(items)
+        val after = rebuilt.map { ourKind(it) ?: 0 }
+        if (before == after) return
+        items.clear()
+        rebuilt.forEachIndexed { index, wrapper -> items.put(index, wrapper) }
         notifyAdapter(helper)
-        if (!appendLogged) {
-            appendLogged = true
-            XLog.i(TAG, "已追加菜单项：" + TITLE + "，当前 " + items.size() + " 项")
+        if (desired.keys.any { kind -> before.none { it == kind } }) {
+            XLog.i(TAG, "已追加菜单项：" + desired.values.joinToString("、") + "，当前 " + items.size() + " 项")
         }
     }
 
-    /** 是否往加号菜单注入入口，与功能列表的开关共用同一个键。 */
-    private fun injectEnabled(): Boolean = FeatureSwitch.on(
-            context.config,
-            XConfig.KEY_PLUS_MENU,
-            XConfig.DEFAULT_PLUS_MENU
-    )
-
-    /** 注入关闭时摘掉已追加的模块项，并重排连续 key。 */
-    private fun dropOurs(items: SparseArray<Any>, helper: Any?) {
-        var removed = false
-        for (index in items.size() - 1 downTo 0) {
-            if (!isOurItem(items.valueAt(index))) continue
-            items.removeAt(index)
-            removed = true
+    /** 取点击位置对应的模块项编号，不是模块项返回空。 */
+    fun ourKindAt(helper: Any?, position: Int): Int? {
+        val items = itemsOf(helper) ?: return null
+        if (position >= 0 && position < items.size()) {
+            ourKind(items.valueAt(position))?.let { return it }
         }
-        if (!removed) return
-        val kept = ArrayList<Any>()
-        for (index in 0 until items.size()) kept.add(items.valueAt(index))
-        items.clear()
-        for (index in kept.indices) items.put(index, kept[index])
-        notifyAdapter(helper)
-        XLog.i(TAG, "按设置移除菜单项：" + TITLE)
+        return ourKind(items.get(position))
     }
 
     /** 该点击位置是不是模块项。 */
-    fun isOurs(helper: Any?, position: Int): Boolean {
-        val items = itemsOf(helper) ?: return false
-        if (position >= 0 && position < items.size() && isOurItem(items.valueAt(position))) {
-            return true
-        }
-        return isOurItem(items.get(position))
-    }
+    fun isOurs(helper: Any?, position: Int): Boolean = ourKindAt(helper, position) != null
 
     /** 关闭加号菜单。 */
     fun dismiss(helper: Any?) {
@@ -235,11 +221,15 @@ internal class PlusMenuInjector(
         }
     }
 
-    private fun newWrapper(helper: Any?): Any? {
+    private fun newWrapper(helper: Any?, kind: Int, title: String): Any? {
         val factory = itemFactory() ?: return null
         val itemClass = factory.returnType
-        val item = newItem(itemClass) ?: return null
-        val sample = itemsOf(helper)?.valueAt(0) ?: return item
+        val item = newItem(itemClass, kind, title) ?: return null
+        val items = itemsOf(helper)
+        val sample = if (items != null && items.size() > 0) {
+            (0 until items.size()).map { items.valueAt(it) }.firstOrNull { ourKind(it) == null }
+        } else null
+        if (sample == null) return item
         val wrapperClass = sample.javaClass
         if (wrapperClass != itemClass) {
             val wrapper = try {
@@ -280,42 +270,37 @@ internal class PlusMenuInjector(
         five || six
     }
 
-    private fun newItem(type: Class<*>): Any? {
+    private fun newItem(type: Class<*>, id: Int, title: String): Any? {
         for (constructor in type.declaredConstructors) {
             val params = constructor.parameterTypes
             try {
                 constructor.isAccessible = true
-                if (params.size == 5) return constructor.newInstance(ITEM_ID, TITLE, "", 0, 0)
-                if (params.size == 6) return constructor.newInstance(ITEM_ID, TITLE, "", 0, 0, "")
+                if (params.size == 5) return constructor.newInstance(id, title, "", 0, 0)
+                if (params.size == 6) return constructor.newInstance(id, title, "", 0, 0, "")
             } catch (_: Throwable) {
             }
         }
         return null
     }
 
-    private fun containsOurs(items: SparseArray<Any>): Boolean {
-        for (index in 0 until items.size()) {
-            if (isOurItem(items.valueAt(index))) return true
-        }
-        return false
-    }
-
-    private fun isOurItem(wrapper: Any?): Boolean {
-        val item = itemOf(wrapper) ?: return false
+    private fun ourKind(wrapper: Any?): Int? {
+        val item = itemOf(wrapper) ?: return null
         val identity = identityOf(item.javaClass)
         for (field in identity.ints) {
             try {
-                if (field.getInt(item) == ITEM_ID) return true
+                val value = field.getInt(item)
+                if (value == ITEM_ID) return value
             } catch (_: Throwable) {
             }
         }
         for (field in identity.strings) {
             try {
-                if (TITLE == field.get(item)) return true
+                val value = field.get(item)
+                if (TITLE == value) return ITEM_ID
             } catch (_: Throwable) {
             }
         }
-        return false
+        return null
     }
 
     /** 菜单项的编号与标题字段按类缓存，避免每行视图都扫一遍反射字段。 */
@@ -403,32 +388,6 @@ internal class PlusMenuInjector(
             current = current.superclass
         }
         return null
-    }
-
-    private fun nextKey(items: SparseArray<Any>): Int {
-        var key = items.size()
-        while (items.get(key) != null) key++
-        return key
-    }
-
-    private fun reorder(items: SparseArray<Any>): Boolean {
-        val list = ArrayList<Any>()
-        for (index in 0 until items.size()) {
-            list.add(items.valueAt(index))
-        }
-        val ours = list.indexOfFirst { isOurItem(it) }
-        if (ours < 0) return false
-        val anchor = list.indexOfFirst { ANCHOR_TITLE == titleOf(it) }
-        var target = if (anchor >= 0) anchor + 1 else ours
-        if (ours < target) target--
-        if (target == ours) return false
-        val moved = list.removeAt(ours)
-        list.add(target.coerceIn(0, list.size), moved)
-        items.clear()
-        for (index in list.indices) {
-            items.put(index, list[index])
-        }
-        return true
     }
 
     private fun notifyAdapter(helper: Any?) {

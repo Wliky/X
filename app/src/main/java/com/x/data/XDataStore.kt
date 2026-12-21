@@ -44,7 +44,7 @@ object XDataStore {
                 opened = db
                 createTables(db)
                 loadDeletedIds(db)
-                XLog.i(TAG, "数据仓库已就绪：" + dbFile.absolutePath)
+                XLog.i(TAG, "数据仓库已就绪：${dbFile.name}")
             } catch (throwable: Throwable) {
                 XLog.w(TAG, "数据仓库打不开，删除记录与编辑备份本次不可用："
                         + throwable.message)

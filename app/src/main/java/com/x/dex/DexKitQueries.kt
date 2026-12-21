@@ -38,7 +38,7 @@ internal class DexKitQueries(
         if (candidates != null && candidates.isEmpty()) return@timed emptyList()
         // 候选已按字符串种子收窄，其余条件都能在索引数据上核对时不再进引擎。
         if (candidates != null && MethodFacts.filterable(rule)) {
-            return@timed candidates.asSequence()
+            val filtered = candidates.asSequence()
                     .filter {
                         MethodFacts.matches(rule, it.methodName, it.paramCount, it.paramTypeNames,
                                 it.returnTypeName, it.descriptor, it.accessFlags)
@@ -46,6 +46,7 @@ internal class DexKitQueries(
                     .filter { inPackage(rule, it.className) }
                     .distinctBy { it.descriptor }
                     .toList()
+            return@timed filtered
         }
         val query = FindMethod().matcher(DexKitMatchers.method(rule, candidates != null && rule.strings.size == 1))
         if (candidates != null) {

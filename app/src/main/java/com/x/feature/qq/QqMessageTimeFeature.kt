@@ -21,6 +21,14 @@ import java.util.Collections
 import java.util.WeakHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
+/** 有上限的去重键集合，满了以后不再接收新键。 */
+internal class RecentKeys(private val limit: Int) {
+    private val keys = HashSet<String>()
+
+    @Synchronized
+    fun add(key: String): Boolean = keys.size < limit && keys.add(key)
+}
+
 class QqMessageTimeFeature : Feature {
 
     override val spec = QqFeatures.MESSAGE_TIME
@@ -40,7 +48,7 @@ class QqMessageTimeFeature : Feature {
     private val roots = Collections.newSetFromMap(WeakHashMap<ViewGroup, Boolean>())
 
     /** 已经打过画像的会话，避免刷屏。 */
-    private val profiled = Collections.synchronizedSet(HashSet<String>())
+    private val profiled = RecentKeys(PROFILE_LIMIT)
 
     override fun install(context: FeatureContext) {
         config = context.config
@@ -152,8 +160,9 @@ class QqMessageTimeFeature : Feature {
             return
         }
         val seconds = QqAccess.msgTime(loader, record)
-        if (seconds <= 0L || QqAccess.isAnyGrayTip(loader, record)) {
-            trace { "跳过：seconds=$seconds，灰条=${QqAccess.isAnyGrayTip(loader, record)}" }
+        val grayTip = QqAccess.isAnyGrayTip(loader, record)
+        if (seconds <= 0L || grayTip) {
+            trace { "跳过：seconds=$seconds，灰条=$grayTip" }
             clear(root)
             return
         }
@@ -189,6 +198,9 @@ class QqMessageTimeFeature : Feature {
 
         /** 每个进程最多记录的诊断条数。 */
         private const val SAMPLE_LIMIT = 4
+
+        /** 每个进程最多记录的画像会话数。 */
+        private const val PROFILE_LIMIT = 64
 
         private val MAIN = Handler(Looper.getMainLooper())
     }

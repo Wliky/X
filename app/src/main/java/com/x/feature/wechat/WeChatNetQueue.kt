@@ -26,6 +26,19 @@ object WeChatNetQueue {
     @Volatile
     private var sender: Method? = null
 
+    private val observers = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
+
+    /** 队列实例可用或变化时回调，返回取消监听。 */
+    fun observe(listener: () -> Unit): () -> Unit {
+        observers.add(listener)
+        if (instance != null) runCatching { listener() }
+        return { observers.remove(listener) }
+    }
+
+    private fun notifyObservers() {
+        for (listener in observers) runCatching { listener() }
+    }
+
     /** 安装实例捕获，队列类来自锚点 net_scene_queue。 */
     fun install(context: FeatureContext): Boolean {
         var ready = true
@@ -48,7 +61,11 @@ object WeChatNetQueue {
                     method,
                     XposedInterface.Hooker { chain ->
                         val self = chain.getThisObject()
-                        if (self != null && instance !== self) { sender = null; instance = self }
+                        if (self != null && instance !== self) {
+                            sender = null
+                            instance = self
+                            notifyObservers()
+                        }
                         chain.proceed()
                     },
                     "x.net_queue.capture." + method.name + "." + method.parameterTypes.size

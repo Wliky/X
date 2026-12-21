@@ -502,6 +502,7 @@ internal fun AutoOriginalImageDetailScreen(
     val available = feature.switchEnabled
     var enabled by rememberSaveable { mutableStateOf(feature.enabled) }
     var send by rememberSaveable { mutableStateOf(chat.autoOriginalSend) }
+    var live by rememberSaveable { mutableStateOf(chat.autoOriginalLive) }
     var view by rememberSaveable { mutableStateOf(chat.autoOriginalView) }
 
     fun save() {
@@ -510,6 +511,9 @@ internal fun AutoOriginalImageDetailScreen(
         }
         if (send != chat.autoOriginalSend) {
             onUpdateFlag(XSettings.KEY_AUTO_ORIGINAL_SEND, send)
+        }
+        if (live != chat.autoOriginalLive) {
+            onUpdateFlag(XSettings.KEY_AUTO_ORIGINAL_LIVE, live)
         }
         if (view != chat.autoOriginalView) {
             onUpdateFlag(XSettings.KEY_AUTO_ORIGINAL_VIEW, view)
@@ -534,6 +538,14 @@ internal fun AutoOriginalImageDetailScreen(
                     checked = send,
                     enabled = available && enabled,
                     onCheckedChange = { send = it }
+            )
+            XSwitchRow(
+                    title = "发送时自动勾选实况",
+                    icon = XIcons.Video,
+                    summary = if (enabled) "从聊天相册发图时默认勾上实况照片" else "先打开上方「自动原图」开关",
+                    checked = live,
+                    enabled = available && enabled,
+                    onCheckedChange = { live = it }
             )
             XSwitchRow(
                     title = "查看大图时自动查看原图",

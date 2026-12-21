@@ -24,6 +24,7 @@ import com.x.feature.wechat.FakeScanCameraFeature
 import com.x.feature.wechat.FakeVoiceDurationFeature
 import com.x.feature.wechat.GameEmojiFeature
 import com.x.feature.wechat.HostDiagnosticsFeature
+import com.x.feature.wechat.MessageTailFeature
 import com.x.feature.wechat.MessageTimeFeature
 import com.x.feature.wechat.MiniProgramSplashAdsFeature
 import com.x.feature.wechat.MiniProgramVideoAdsFeature
@@ -31,8 +32,10 @@ import com.x.feature.wechat.MiniProgramEmbeddedAdsFeature
 import com.x.feature.wechat.OfficialAccountAdsFeature
 import com.x.feature.wechat.MomentsBottomDetailFeature
 import com.x.feature.wechat.PlusMenuFeature
+import com.x.feature.wechat.GroupActivityFeature
 import com.x.feature.wechat.GroupMemberHistoryFeature
 import com.x.feature.wechat.GroupMemberInviterFeature
+import com.x.feature.wechat.FriendCheckFeature
 import com.x.feature.wechat.ProfileIdFeature
 import com.x.feature.wechat.RealNameTailFeature
 import com.x.feature.wechat.RedPacketDetailsFeature
@@ -49,6 +52,7 @@ import com.x.feature.wechat.VoiceForwardFeature
 import com.x.feature.wechat.WeChatStepFeature
 import com.x.feature.wechat.AiTextFeature
 import com.x.feature.wechat.AiAutoReplyFeature
+import com.x.feature.wechat.ScheduledSendFeature
 import com.x.diagnostics.AdaptationCheck
 import com.x.host.XActivity
 
@@ -299,10 +303,12 @@ class FeatureManager(
                     ExtLoginFeature(),
                     FakeLocationFeature(),
                     MessageTimeFeature(),
+                    MessageTailFeature(),
                     ProfileIdFeature(),
                     RealNameTailFeature(),
                     GroupMemberInviterFeature(),
                     GroupMemberHistoryFeature(),
+                    FriendCheckFeature(),
                     MomentsSourceFeature(),
                     RepeatMessageFeature(),
                     VoiceForwardFeature(),
@@ -324,7 +330,9 @@ class FeatureManager(
                     PlusMenuFeature(),
                     AiTextFeature(),
                     AiAutoReplyFeature(),
-                    com.x.feature.wechat.ApiMessageFeature()
+                    GroupActivityFeature(),
+                    com.x.feature.wechat.ApiMessageFeature(),
+                    ScheduledSendFeature()
             )
             else -> emptyList()
         }

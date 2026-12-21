@@ -4,7 +4,6 @@ import android.app.Application
 import android.content.Context
 import android.os.Build
 import android.os.Process
-import android.util.Log
 import com.x.config.ConfigSource
 import com.x.config.HostPrefsConfigSource
 import com.x.data.XDataStore
@@ -86,7 +85,6 @@ class XModule : XposedModule() {
 
         override fun uncaughtException(thread: Thread, throwable: Throwable) {
             try {
-                Log.e(CRASH_TAG, "未捕获异常 ${thread.name}", throwable)
                 XLog.e(TAG, "未捕获异常 ${thread.name}", throwable)
             } catch (_: Throwable) {
             }
@@ -390,7 +388,7 @@ class XModule : XposedModule() {
                     "闭环验证: enabled=$enabled config=${config.origin} " +
                             "rules=${ruleSet.origin}@${ruleSet.rulesVersion}(${ruleSet.rules.size}) " +
                             "host=${version.displayName()} 加载器 ${loader.javaClass.name} " +
-                            "moduleApk=$moduleApk patch=${patchState.label()} " +
+                            "moduleApk=${File(moduleApk).name} patch=${patchState.label()} " +
                             "dexkit=${DexKitLibrary.source()} scope=$scope"
             )
             XLog.i(
@@ -730,9 +728,6 @@ class XModule : XposedModule() {
 
     private companion object {
         const val TAG = "X"
-
-        /** 崩溃栈在 logcat 里的标签。 */
-        const val CRASH_TAG = "XCrash"
 
         /** 等补丁 dex 并入 ClassLoader 的上限。 */
         const val PATCH_WAIT_MS = 1_500L

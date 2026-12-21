@@ -26,6 +26,7 @@ object XConfig {
     const val KEY_EXT_LOGIN = "feature_ext_device_login_enabled"
     const val KEY_FAKE_LOCATION = "feature_fake_location_enabled"
     const val KEY_MESSAGE_TIME = "feature_message_time_enabled"
+    const val KEY_MESSAGE_TAIL = "feature_message_tail_enabled"
     const val KEY_PROFILE_ID = "feature_profile_id_enabled"
     const val KEY_REAL_NAME_TAIL = "feature_real_name_tail_enabled"
     const val KEY_GROUP_MEMBER_INVITER = "feature_group_member_inviter_enabled"
@@ -50,6 +51,8 @@ object XConfig {
     const val KEY_WECHAT_STEP_QUIET_START = "wechat_step_quiet_start"
     const val KEY_WECHAT_STEP_QUIET_END = "wechat_step_quiet_end"
     const val KEY_PLUS_MENU = "feature_plus_menu_enabled"
+    const val KEY_FRIEND_CHECK = "feature_friend_check_enabled"
+    const val KEY_SCHEDULED_SEND = "feature_scheduled_send_enabled"
     const val DEFAULT_ENABLED = true
     const val DEFAULT_VERBOSE_LOG = false
     const val DEFAULT_TYPING_REPORT_BLOCK = false
@@ -64,6 +67,7 @@ object XConfig {
     const val DEFAULT_EXT_LOGIN = false
     const val DEFAULT_FAKE_LOCATION = false
     const val DEFAULT_MESSAGE_TIME = false
+    const val DEFAULT_MESSAGE_TAIL = false
     const val DEFAULT_PROFILE_ID = false
     const val DEFAULT_REAL_NAME_TAIL = false
     const val DEFAULT_GROUP_MEMBER_INVITER = false
@@ -79,6 +83,9 @@ object XConfig {
     const val DEFAULT_FAKE_BALANCE = false
     const val DEFAULT_DISABLE_HOT_UPDATE = false
     const val DEFAULT_WECHAT_STEP = false
+    const val DEFAULT_FRIEND_CHECK = false
+    const val DEFAULT_SCHEDULED_SEND = false
+    const val DEFAULT_FRIEND_CHECK_TAG_NAME = "已删除"
     const val DEFAULT_WECHAT_STEP_AUTO_STEP = "0"
     const val DEFAULT_WECHAT_STEP_AUTO_STOP = "100000"
     const val MAX_WECHAT_STEP_BOOST = 100000

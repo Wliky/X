@@ -83,7 +83,8 @@ internal fun PaymentFeatureDetailScreen(tools: ToolsUi, feature: FeatureUi,
                     enabled = feature.switchEnabled, onCheckedChange = { enabled = it })
         }
         group(title = "名单过滤") {
-            XDropdownRow("过滤方式", items = modes, selectedIndex = mode.toIntOrNull()?.coerceIn(0, 2) ?: 0,
+            XDropdownRow("过滤方式", icon = XIcons.Tune, items = modes,
+                    selectedIndex = mode.toIntOrNull()?.coerceIn(0, 2) ?: 0,
                     enabled = controlsEnabled, onSelectedIndexChange = { mode = it.toString() })
             val listEnabled = controlsEnabled && mode != "0" && loaded
             val listSummary = when (mode) {

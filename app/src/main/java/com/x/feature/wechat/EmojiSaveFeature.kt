@@ -63,7 +63,7 @@ object EmojiSaveLogic {
         val app = context.applicationContext ?: context
         val imgPath = info?.imgPath
         val content = info?.content
-        XLog.i(TAG, "开始保存表情：图片路径 $imgPath 类型 ${info?.type}")
+        XLog.i(TAG, "开始保存表情：路径长度 ${imgPath?.length ?: 0} 类型 ${info?.type}")
         Thread({
             val path = EmojiSaveSupport.save(app, loader, imgPath, content)
             toast(app, path)

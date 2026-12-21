@@ -2,7 +2,7 @@ package com.x.ui
 
 import android.app.Activity
 import android.content.Intent
-import android.util.Log
+import com.x.core.XLog
 import com.x.hook.HookManager
 import com.x.hook.HookRuntime
 import io.github.libxposed.api.XposedInterface
@@ -52,7 +52,7 @@ object HostResultBridge {
         try {
             handler(if (ok) data else null)
         } catch (throwable: Throwable) {
-            Log.w(TAG, "处理回传失败: code=0x" + Integer.toHexString(code), throwable)
+            XLog.w(TAG, "处理回传失败 code=0x${Integer.toHexString(code)} ${XLog.errorType(throwable)}")
         }
     }
 }

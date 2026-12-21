@@ -42,7 +42,8 @@ internal object AiChatSummaryEntry {
             val activity = UiSupport.activityOf(view)
             val available = {
                 AiRuntime.current?.let { it.enabled(AiTask.SUMMARY) || it.enabled(AiTask.REPLY) } == true ||
-                        ApiMediaRuntime.current?.enabled() == true
+                        ApiMediaRuntime.current?.enabled() == true ||
+                        ScheduledSendFeature.current()?.snapshot?.value?.enabled == true
             }
             if (view != null && view.isShown && footer != null && !target.isNullOrBlank() && available() &&
                     AiText.conversation(target) && activity != null) {

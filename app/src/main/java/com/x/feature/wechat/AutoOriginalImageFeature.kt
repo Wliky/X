@@ -81,7 +81,7 @@ class AutoOriginalImageFeature : Feature {
         }
     }
 
-    /** 聊天选图入口：给相册 Intent 带上原图与实况自动勾选标记。 */
+    /** 聊天选图入口：按子开关给相册 Intent 带上原图与实况自动勾选标记。 */
     private fun hookGalleryEntry(context: FeatureContext, method: Method) {
         val config = context.config
         val diagnostics = context.diagnostics
@@ -89,15 +89,21 @@ class AutoOriginalImageFeature : Feature {
         context.hooks.hook(
                 method,
                 XposedInterface.Hooker { chain ->
-                    if (enabled(config, XSettings.KEY_AUTO_ORIGINAL_SEND,
-                                    XSettings.DEFAULT_AUTO_ORIGINAL_SEND)) {
-                        val intent = chain.args.getOrNull(GALLERY_INTENT_ARG) as? Intent
-                        if (intent != null) {
+                    val intent = chain.args.getOrNull(GALLERY_INTENT_ARG) as? Intent
+                    if (intent != null) {
+                        var marked = false
+                        if (enabled(config, XSettings.KEY_AUTO_ORIGINAL_SEND,
+                                        XSettings.DEFAULT_AUTO_ORIGINAL_SEND)) {
                             markRawImage(intent)
+                            marked = true
+                        }
+                        if (enabled(config, XSettings.KEY_AUTO_ORIGINAL_LIVE,
+                                        XSettings.DEFAULT_AUTO_ORIGINAL_LIVE)) {
                             intent.putExtra(EXTRA_LIVE_PHOTO_QUERY, true)
                             intent.putExtra(EXTRA_LIVE_PHOTO_AUTO_ENABLE, true)
-                            XDiagnostics.hit(diagnostics, id)
+                            marked = true
                         }
+                        if (marked) XDiagnostics.hit(diagnostics, id)
                     }
                     chain.proceed()
                 },

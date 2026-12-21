@@ -12,6 +12,7 @@ import java.lang.reflect.Field
 import java.lang.reflect.Method
 
 private const val TAG = "X/HostWrite"
+private val messageTablePattern = Regex("message(?:_[0-9]+)?")
 
 /** 微信消息读写：查原文、正文改写、状态复位、按编号恢复原文。 */
 class HostWriteApi internal constructor(private val context: FeatureContext,
@@ -420,6 +421,24 @@ class HostWriteApi internal constructor(private val context: FeatureContext,
         return db
     }
 
+    /** 会话里是否已有相同内容的系统提示。 */
+    @Synchronized
+    internal fun hasSystemNotice(talker: String, content: String): Boolean {
+        if (talker.isBlank() || content.isEmpty()) return false
+        val database = messageDb() ?: return false
+        val query = dbQuery ?: return false
+        return try {
+            aiMessageTables(database, query).any { table ->
+                val cursor = query.invoke(database,
+                        "SELECT 1 FROM $table WHERE talker=? AND type=10000 AND content=? LIMIT 1",
+                        arrayOf(talker, content)) as? android.database.Cursor ?: return@any false
+                cursor.use { it.moveToFirst() }
+            }
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     /** 当前账号的最近文字消息。 */
     @Synchronized
     internal fun aiMessages(account: String, talker: String, limit: Int): List<com.x.ai.AiMessage> {
@@ -666,6 +685,43 @@ class HostWriteApi internal constructor(private val context: FeatureContext,
         return name
     }
 
+    /** 群内公开提示可使用的微信昵称，排除本机备注。 */
+    @Synchronized
+    internal fun publicNickname(member: String): String {
+        val database = messageDb() ?: return ""
+        val query = dbQuery ?: return ""
+        val cursor = query.invoke(database,
+                "SELECT nickname FROM rcontact WHERE username=? LIMIT 1",
+                arrayOf(member)) as? android.database.Cursor ?: return ""
+        return cursor.use {
+            if (!it.moveToFirst()) ""
+            else WeChatNames.clean(it.getString(0).orEmpty()).takeUnless { name -> name == member }.orEmpty()
+        }
+    }
+
+    /** 群聊本机显示名称：优先本机群备注，其次公开群名。 */
+    @Synchronized
+    internal fun groupName(room: String): String {
+        val database = messageDb() ?: return ""
+        val query = dbQuery ?: return ""
+        val remark = query.invoke(database,
+                "SELECT coalesce(nullif(conRemark,''),nullif(nickname,'')) FROM rcontact WHERE username=? LIMIT 1",
+                arrayOf(room)) as? android.database.Cursor
+        remark?.use {
+            if (it.moveToFirst()) {
+                val name = WeChatNames.clean(it.getString(0).orEmpty()).takeUnless { value -> value == room }
+                if (!name.isNullOrEmpty()) return name
+            }
+        }
+        val cursor = query.invoke(database,
+                "SELECT displayname FROM chatroom WHERE chatroomname=? LIMIT 1",
+                arrayOf(room)) as? android.database.Cursor ?: return ""
+        return cursor.use {
+            if (!it.moveToFirst()) ""
+            else WeChatNames.clean(it.getString(0).orEmpty()).takeUnless { name -> name == room }.orEmpty()
+        }
+    }
+
     /** 当前群成员的邀请人。 */
     @Synchronized
     internal fun groupMemberInviter(account: String, room: String, member: String): GroupMemberInviter.Inviter {
@@ -694,6 +750,114 @@ class HostWriteApi internal constructor(private val context: FeatureContext,
         }.getOrDefault(username) }
     }
 
+    /** 好友删除检测的候选好友列表。 */
+    @Synchronized
+    internal fun friendCheckFriends(account: String): List<FriendCheckLogic.Friend> {
+        require(account.isNotBlank() && editAccount() == account) { "当前登录账号已变化" }
+        val database = messageDb() ?: error("联系人数据库尚未就绪")
+        val query = dbQuery ?: error("联系人查询接口未就绪")
+        val cursor = query.invoke(database,
+                "SELECT r.username,coalesce(nullif(r.conRemark,''),nullif(r.nickname,''),r.username) " +
+                        "FROM rcontact r WHERE (r.encryptUsername!='' OR r.username=(SELECT value FROM userinfo WHERE id=2)) " +
+                        "AND r.verifyFlag=0 AND (r.type & 1)!=0 AND (r.type & 8)=0 AND (r.type & 32)=0 " +
+                        "AND r.username NOT LIKE '%chatroom' ORDER BY r.username",
+                emptyArray<String>()) as? android.database.Cursor ?: error("联系人无法读取")
+        val rows = ArrayList<FriendCheckLogic.Friend>()
+        cursor.use {
+            while (it.moveToNext()) {
+                val id = it.getString(0).orEmpty().trim()
+                if (id.isEmpty()) continue
+                val name = it.getString(1).orEmpty().trim().ifBlank { id }
+                rows.add(FriendCheckLogic.Friend(id, name))
+            }
+        }
+        check(editAccount() == account) { "当前登录账号已变化" }
+        return rows
+    }
+
+    /** 联系人已有标签名称，按联系人的标签 ID 映射。 */
+    @Synchronized
+    internal fun contactLabelNames(username: String): List<String> {
+        if (username.isBlank()) return emptyList()
+        return try {
+            val database = messageDb() ?: return emptyList()
+            val query = dbQuery ?: return emptyList()
+            val raw = queryLabelIds(query, database, username)
+            val ids = FriendCheckLogic.splitLabelIds(raw)
+            if (ids.isEmpty()) return emptyList()
+            val names = HashMap<String, String>()
+            val labels = queryLabelTable(query, database) ?: return emptyList()
+            labels.use {
+                while (it.moveToNext()) {
+                    val id = it.getString(0).orEmpty().trim()
+                    val name = it.getString(1).orEmpty().trim()
+                    if (id.isNotEmpty() && name.isNotEmpty()) names[id] = name
+                }
+            }
+            ids.mapNotNull { names[it] }.distinct()
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
+    /** 与指定联系人是否已有聊天消息。 */
+    @Synchronized
+    internal fun hasMessageWith(talker: String): Boolean {
+        if (talker.isBlank()) return true
+        return try {
+            val database = messageDb() ?: return true
+            val query = dbQuery ?: return true
+            val list = query.invoke(database,
+                    "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'message%'",
+                    emptyArray<String>()) as? android.database.Cursor ?: return true
+            val tables = ArrayList<String>()
+            list.use {
+                while (it.moveToNext()) {
+                    val name = it.getString(0).orEmpty()
+                    if (messageTablePattern.matches(name)) tables.add(name)
+                }
+            }
+            for (table in tables) {
+                val cursor = try {
+                    query.invoke(database, "SELECT 1 FROM $table WHERE talker=? LIMIT 1",
+                            arrayOf(talker)) as? android.database.Cursor ?: continue
+                } catch (_: Throwable) {
+                    continue
+                }
+                if (cursor.use { it.moveToFirst() }) return true
+            }
+            false
+        } catch (_: Throwable) {
+            true
+        }
+    }
+
+    private fun queryLabelIds(query: Method, database: Any, username: String): String? {
+        for (column in listOf("contactLabelIds", "contactLabelids")) {
+            try {
+                val cursor = query.invoke(database,
+                        "SELECT $column FROM rcontact WHERE username=? LIMIT 1",
+                        arrayOf(username)) as? android.database.Cursor ?: continue
+                return cursor.use { if (it.moveToFirst() && !it.isNull(0)) it.getString(0) else null }
+            } catch (_: Throwable) {
+            }
+        }
+        return null
+    }
+
+    private fun queryLabelTable(query: Method, database: Any): android.database.Cursor? {
+        for (table in listOf("ContactLabel", "contactlabel")) {
+            try {
+                val cursor = query.invoke(database,
+                        "SELECT labelID,labelName FROM $table",
+                        emptyArray<String>()) as? android.database.Cursor
+                if (cursor != null) return cursor
+            } catch (_: Throwable) {
+            }
+        }
+        return null
+    }
+
     private fun aiMessageTables(database: Any, query: Method): List<String> {
         val cursor = query.invoke(database, "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'message%'", emptyArray<String>())
                 as? android.database.Cursor ?: error("消息分表列表无法读取")
@@ -701,11 +865,32 @@ class HostWriteApi internal constructor(private val context: FeatureContext,
         cursor.use {
             while (it.moveToNext()) {
                 val name = it.getString(0).orEmpty()
-                if (Regex("message(?:_[0-9]+)?").matches(name)) tables.add(name)
+                if (messageTablePattern.matches(name)) tables.add(name)
             }
         }
         check(tables.isNotEmpty()) { "当前版本的消息表无法读取" }
         return tables.distinct()
+    }
+
+    /** 用户头像地址，优先大图，读取失败时返回空串。 */
+    @Synchronized
+    fun avatarUrl(username: String): String {
+        if (username.isBlank()) return ""
+        return try {
+            val database = messageDb() ?: return ""
+            val query = dbQuery ?: return ""
+            val cursor = query.invoke(database,
+                    "SELECT reserved1, reserved2 FROM img_flag WHERE username=? LIMIT 1",
+                    arrayOf(username)) as? android.database.Cursor ?: return ""
+            cursor.use {
+                if (!it.moveToFirst()) return ""
+                val big = if (it.isNull(0)) "" else it.getString(0).orEmpty().trim()
+                val small = if (it.isNull(1)) "" else it.getString(1).orEmpty().trim()
+                big.ifBlank { small }
+            }
+        } catch (_: Throwable) {
+            ""
+        }
     }
 
     /** 最近会话的联系人名称。 */

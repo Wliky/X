@@ -1,5 +1,6 @@
 package com.x.feature.wechat
 
+import com.x.config.ConfigSource
 import com.x.config.XSettings
 import com.x.core.Reflect
 import com.x.core.XLog
@@ -29,6 +30,12 @@ internal data class SourceLabel(val id: String, val name: String) {
             if (!validId(id) || !validName(name)) return null
             return SourceLabel(id, name)
         }
+
+        /** 随机尾巴开启时从预设中随机选一个来源，否则读取已设置来源。 */
+        fun resolve(config: ConfigSource, labelKey: String, randomKey: String): SourceLabel? {
+            if (config.getBoolean(randomKey, false)) return presets.randomOrNull()
+            return parse(config.getString(labelKey, ""))
+        }
     }
 }
 
@@ -37,7 +44,9 @@ internal class MomentsSourceFeature : Feature {
 
     private fun setting(context: FeatureContext): SourceLabel? {
         if (!FeatureSwitch.on(context.config, spec.configKey, false)) return null
-        return SourceLabel.parse(context.config.getString(XSettings.KEY_MOMENTS_SOURCE_LABEL, ""))
+        return SourceLabel.resolve(
+                context.config, XSettings.KEY_MOMENTS_SOURCE_LABEL, XSettings.KEY_MOMENTS_SOURCE_RANDOM
+        )
     }
 
     override fun install(context: FeatureContext) {
