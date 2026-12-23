@@ -29,6 +29,8 @@ internal data class DataUi(
         val hostId: String = FeatureRegistry.WECHAT,
         val deletedCount: Int? = null,
         val backupCount: Int? = null,
+        val timeOverrideCount: Int? = null,
+        val commentArchiveCount: Int? = null,
         val databaseBytes: Long? = null,
         val failedBackupCount: Int? = null,
         val dexCacheBytes: Long? = null,
@@ -43,6 +45,11 @@ internal data class DataUi(
 
     /** 是否为 QQ 宿主，数据项与备份内容按它收窄。 */
     val qq: Boolean get() = FeatureRegistry.isQq(hostId)
+
+    /** 待恢复的消息编辑备份与时间修改总数。 */
+    val restoreCount: Int?
+        get() = if (backupCount == null || timeOverrideCount == null) null
+        else backupCount + timeOverrideCount
 }
 
 /** 需要提示的多次恢复失败备份数，没有时为 null。 */
@@ -54,7 +61,8 @@ internal class DataActions(
         val export: () -> Unit,
         val import: () -> Unit,
         val clearDeleted: () -> Unit,
-        val clearBackups: () -> Unit,
+        val restoreMessageOriginals: () -> Unit = {},
+        val clearCommentArchive: () -> Unit = {},
         val clearFailedBackups: () -> Unit,
         val clearDexCache: () -> Unit,
         val recheckAdaptation: (Boolean) -> Unit,
@@ -78,10 +86,15 @@ internal enum class ClearTarget(val title: String, val message: String, val conf
             "动态和标记记录都会删掉，不可撤销。",
             "删除"
     ),
-    BACKUPS(
-            "从备份恢复消息原文",
-            "恢复成功后删除对应备份，恢复失败的备份保留。",
-            "恢复"
+    TIME_OVERRIDES(
+            "清理并恢复消息时间原文",
+            "恢复全部消息编辑备份中的原文，并清除修改过的消息时间记录，让聊天恢复原始时间显示；不修改未修改过的消息，也不能恢复已清除的记录。",
+            "清理并恢复"
+    ),
+    COMMENT_ARCHIVE(
+            "清除评论历史归档",
+            "清除本宿主全部账号的真实评论原文归档和删除标记，撤销历史补显并刷新列表。不会删除真实评论或修改宿主数据库；已清除的历史原文无法恢复，开启功能后新读到的真实评论仍会归档。",
+            "清除"
     ),
     FAILED(
             "清除多次恢复失败的备份",
@@ -120,7 +133,7 @@ internal enum class ClearTarget(val title: String, val message: String, val conf
     ),
     ALL_DATA(
             "删除模块全部数据",
-            "删除本宿主里的模块配置与开关、AI 与通用接口、用量统计、朋友圈记录、消息编辑备份、诊断记录、适配缓存与媒体缓存。保存的导出文件、宿主聊天与本机相册不受影响；删除后重启宿主回到刚安装的状态。",
+            "删除本宿主里的模块配置与开关、AI 与通用接口、用量统计、朋友圈记录、消息编辑备份、消息时间修改、诊断记录、适配缓存与媒体缓存。保存的导出文件、宿主聊天与本机相册不受影响；删除后重启宿主回到刚安装的状态。",
             "全部删除"
     )
 }
@@ -156,6 +169,8 @@ internal fun DataDetailScreen(
             group(title = "数据") {
                 XInfoRow("保留的朋友圈动态", formatCount(data.deletedCount), icon = XIcons.Notes)
                 XInfoRow("消息编辑备份", formatCount(data.backupCount), icon = XIcons.Backup)
+                XInfoRow("消息时间修改", formatCount(data.timeOverrideCount), icon = XIcons.Clock)
+                XInfoRow("真实评论历史归档", formatCount(data.commentArchiveCount), icon = XIcons.Messages)
                 XInfoRow("多次恢复失败的备份", formatCount(data.failedBackupCount), icon = XIcons.Warning)
                 XInfoRow("伪点赞记录", formatCount(data.fakeLikeCount), icon = XIcons.Heart)
                 XInfoRow("伪评论记录", formatCount(data.fakeCommentCount), icon = XIcons.Messages)
@@ -170,21 +185,24 @@ internal fun DataDetailScreen(
                 RecordActionRow(ClearTarget.DELETED, data.deletedCount, "没有保留的动态", "同时删除动态和记录", idle) {
                     confirmation.open(ClearTarget.DELETED)
                 }
-                RecordActionRow(ClearTarget.FAKE_LIKES, data.fakeLikeCount, "没有伪点赞记录", "同时清理朋友圈缓存中的伪点赞", idle) {
+                RecordActionRow(ClearTarget.COMMENT_ARCHIVE, data.commentArchiveCount, "没有评论历史归档", "撤销补显，保留真实评论", idle) {
+                    confirmation.open(ClearTarget.COMMENT_ARCHIVE)
+                }
+                RecordActionRow(ClearTarget.FAKE_LIKES, data.fakeLikeCount, "没有伪点赞记录", "同时清理缓存中的伪点赞", idle) {
                     confirmation.open(ClearTarget.FAKE_LIKES)
                 }
-                RecordActionRow(ClearTarget.FAKE_COMMENTS, data.fakeCommentCount, "没有伪评论记录", "同时清理朋友圈缓存中的伪评论", idle) {
+                RecordActionRow(ClearTarget.FAKE_COMMENTS, data.fakeCommentCount, "没有伪评论记录", "同时清理缓存中的伪评论", idle) {
                     confirmation.open(ClearTarget.FAKE_COMMENTS)
                 }
-                RecordActionRow(ClearTarget.BACKUPS, data.backupCount, "没有消息编辑备份", "恢复成功后删除对应备份", idle) {
-                    confirmation.open(ClearTarget.BACKUPS)
+                RecordActionRow(ClearTarget.TIME_OVERRIDES, data.restoreCount, "没有待恢复的消息原文", "恢复原文并还原时间显示", idle) {
+                    confirmation.open(ClearTarget.TIME_OVERRIDES)
                 }
                 if (data.failedBackupCount != 0) {
                     RecordActionRow(ClearTarget.FAILED, data.failedBackupCount, "没有多次恢复失败的备份", "只删除备份，不修改消息", idle) {
                         confirmation.open(ClearTarget.FAILED)
                     }
                 }
-                RecordActionRow(ClearTarget.REAL_NAME, data.realNameCount, "没有缓存的实名校验", "下次打开资料页时可重新查询", idle) {
+                RecordActionRow(ClearTarget.REAL_NAME, data.realNameCount, "没有缓存的实名校验", "下次打开资料页再查询", idle) {
                     confirmation.open(ClearTarget.REAL_NAME)
                 }
             }
@@ -237,7 +255,7 @@ internal fun LazyListScope.adaptationActionRows(
     group(title = "高级操作") {
         XArrowRow(
                 title = ClearTarget.DEX_CACHE.title,
-                summary = "${data.dexCacheBytes?.let(::formatSize) ?: UNKNOWN_DATA} · 重启后重新解析",
+                summary = "${data.dexCacheBytes?.let(::formatSize) ?: UNKNOWN_DATA} · 重启重解析",
                 icon = XIcons.Delete, enabled = idle, onClick = onClearCache
         )
         XArrowRow(
@@ -264,7 +282,8 @@ internal fun DataActionConfirmation(
                 when (state.finish(request)) {
                     ClearTarget.IMPORT -> actions.import()
                     ClearTarget.DELETED -> actions.clearDeleted()
-                    ClearTarget.BACKUPS -> actions.clearBackups()
+                    ClearTarget.TIME_OVERRIDES -> actions.restoreMessageOriginals()
+                    ClearTarget.COMMENT_ARCHIVE -> actions.clearCommentArchive()
                     ClearTarget.FAILED -> actions.clearFailedBackups()
                     ClearTarget.DEX_CACHE -> actions.clearDexCache()
                     ClearTarget.AI_CACHE -> actions.clearAiCache()
@@ -300,6 +319,9 @@ private const val UNKNOWN_DATA = "未知"
 
 private fun formatCount(count: Int?): String = count?.let { "$it 条" } ?: UNKNOWN_DATA
 
+internal fun recordActionEnabled(target: ClearTarget, count: Int?, idle: Boolean): Boolean =
+        idle && count != null && (count > 0 || (target == ClearTarget.COMMENT_ARCHIVE && count == 0))
+
 @Composable
 private fun RecordActionRow(
         target: ClearTarget,
@@ -313,11 +335,12 @@ private fun RecordActionRow(
             title = target.title,
             summary = when {
                 count == null -> "记录数量未知，暂不可操作"
+                count == 0 && target == ClearTarget.COMMENT_ARCHIVE -> detail
                 count == 0 -> empty
                 else -> "${formatCount(count)} · $detail"
             },
-            enabled = idle && count != null && count > 0,
-            icon = if (target == ClearTarget.BACKUPS) XIcons.Undo else XIcons.Delete,
+            enabled = recordActionEnabled(target, count, idle),
+            icon = if (target == ClearTarget.TIME_OVERRIDES) XIcons.Undo else XIcons.Delete,
             onClick = onClick
     )
 }

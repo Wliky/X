@@ -51,7 +51,7 @@ internal fun diagnosticsInterfaceIssues(snapshot: DiagnosticsSnapshot): List<Dia
     if (snapshot.targetDrift > 0) {
         add(DiagnosticsIssue(
                 "接口变化",
-                "${snapshot.targetDrift} 项解析目标与上次同版本记录不同",
+                "接口解析结果与旧记录不同",
                 DiagnosticsIssueKind.INTERFACE
         ))
     }

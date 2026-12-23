@@ -45,6 +45,17 @@ class MessageTimeFeature : Feature {
         val id = spec.id
         settings = config
         style = MessageTimeStyle.read(config)
+        val stopObserving = MessageTimeSurface.observeChanges { redraw() }
+        context.hooks.onRollback {
+            stopObserving()
+            snapshot().forEach {
+                clearLabel(it)
+                it.setTag(TAG_REMEMBERED, null)
+            }
+            synchronized(roots) { roots.clear() }
+            settings = null
+            style = null
+        }
         ChatMenuHost.onBind(context) { view, _ ->
             val root = view as? ViewGroup ?: return@onBind
             remember(root)
@@ -81,7 +92,6 @@ class MessageTimeFeature : Feature {
         style = MessageTimeStyle.read(config)
         val binding = ChatMenuHost.binding
         val alive = snapshot()
-        XLog.i(TAG, "外观配置变化，重画 ${alive.size} 行")
         for (root in alive) {
             decorate(root, binding, config)
         }
@@ -105,7 +115,7 @@ class MessageTimeFeature : Feature {
             return false
         }
         val current = style ?: MessageTimeStyle.read(config).also { style = it }
-        return AvatarTime.bind(root, info.createTimeSeconds, current, false)
+        return AvatarTime.bind(root, MessageTimeSurface.effectiveSeconds(root, info), current, false)
     }
 }
 

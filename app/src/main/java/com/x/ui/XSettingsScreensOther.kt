@@ -80,7 +80,7 @@ internal fun FakeLocationDetailScreen(
             onUpdateText(XSettings.KEY_FAKE_LOCATION_NAME, "")
         }
     }) {
-        unavailableNotice(feature, "当前宿主版本里没有找到改写定位所需的接口。")
+        unavailableNotice(feature, "未找到改写定位接口。")
         group(title = "开关") {
             XSwitchRow(
                     title = feature.title,
@@ -90,10 +90,12 @@ internal fun FakeLocationDetailScreen(
                     enabled = feature.switchEnabled,
                     onCheckedChange = { enabled = it }
             )
+        }
+        group(title = "小程序") {
             XSwitchRow(
                     title = "小程序修改定位",
                     icon = XIcons.Location,
-                    summary = "关闭后小程序及其中页面都用真实定位",
+                    summary = "关闭后小程序改用真实定位",
                     checked = appletEnabled,
                     enabled = feature.switchEnabled && enabled,
                     onCheckedChange = { appletEnabled = it }
@@ -103,7 +105,7 @@ internal fun FakeLocationDetailScreen(
             XArrowRow(
                     title = "选择位置",
                     icon = XIcons.Location,
-                    summary = tools.locationName.ifBlank { "打开宿主自带的地图选点，选完自动填入坐标" },
+                    summary = tools.locationName.ifBlank { "打开地图选点并自动填入坐标" },
                     value = if (tools.locationName.isBlank()) "未选择" else null,
                     enabled = controlsEnabled,
                     onClick = onPickLocation
@@ -156,11 +158,11 @@ internal fun GameEmojiDetailScreen(
     val askBeforeSend = tools.gameEmojiMode == XSettings.GAME_EMOJI_MODE_ASK
 
     XPage(scrollBehavior, topInset = topInset, contentBottomPadding = contentBottomPadding) {
-        unavailableNotice(feature, "当前宿主版本里没有找到表情发送的位置。")
+        unavailableNotice(feature, "未找到表情发送位置。")
         group(title = "开关") {
             XSwitchRow(
                     title = feature.title,
-                    summary = "关闭后骰子、猜拳恢复微信原来的随机结果",
+                    summary = "关闭后恢复随机的骰子和猜拳结果",
                     icon = feature.listIcon(),
                     checked = feature.enabled,
                     enabled = feature.switchEnabled,
@@ -265,7 +267,7 @@ internal fun FakeBalanceDetailScreen(
             onUpdateText(XSettings.KEY_FAKE_BALANCE_MODE, mode)
         }
     }) {
-        unavailableNotice(feature, "当前宿主版本里没有找到零钱金额的显示入口。")
+        unavailableNotice(feature, "未找到零钱金额显示入口。")
         group(title = "开关") {
             XSwitchRow(
                     title = feature.title,
@@ -280,7 +282,7 @@ internal fun FakeBalanceDetailScreen(
             XTextFieldRow(
                     title = "显示金额",
                     icon = XIcons.Wallet,
-                    summary = "单位：元，保留两位小数；留空显示 0.00",
+                    summary = "单位元，最多两位小数",
                     keyboardType = KeyboardType.Decimal,
                     value = amount,
                     placeholder = "0.00",
@@ -320,20 +322,22 @@ internal fun ExtLoginDetailScreen(
             topInset = topInset,
             contentBottomPadding = contentBottomPadding
     ) {
-        unavailableNotice(feature, "当前宿主版本里没有找到登录确认页。")
+        unavailableNotice(feature, "未找到登录确认页。")
         group(title = "开关") {
             XSwitchRow(
                     title = feature.title,
-                    summary = "关闭后不自动确认，并取消「自动登录该设备」",
+                    summary = "关闭后不自动确认登录",
                     icon = feature.listIcon(),
                     checked = feature.enabled,
                     enabled = feature.switchEnabled,
                     onCheckedChange = { onToggleFeature(feature.id, it) }
             )
+        }
+        group(title = "登录时") {
             XSwitchRow(
                     title = "同步最近聊天记录",
                     icon = XIcons.Refresh,
-                    summary = "确认页上「从这台手机导入最近的聊天记录」是否勾选",
+                    summary = "确认时勾选导入最近聊天记录",
                     checked = tools.extSyncRecent,
                     enabled = feature.switchEnabled && feature.enabled,
                     onCheckedChange = {
@@ -343,7 +347,7 @@ internal fun ExtLoginDetailScreen(
             XSwitchRow(
                     title = "自动登录该设备",
                     icon = XIcons.DeviceCheck,
-                    summary = "跟随总开关；总开关关闭时这一项也不会勾选，下次仍需确认",
+                    summary = "确认时勾选自动登录该设备",
                     checked = tools.extAutoDevice,
                     enabled = feature.switchEnabled && feature.enabled,
                     onCheckedChange = {
@@ -364,7 +368,7 @@ internal fun RedPacketDetailsDetailScreen(
         contentBottomPadding: Dp
 ) {
     XPage(scrollBehavior, topInset = topInset, contentBottomPadding = contentBottomPadding) {
-        unavailableNotice(feature, "当前宿主版本里没有找到红包详情的入口。")
+        unavailableNotice(feature, "未找到红包详情入口。")
         group(title = "开关") {
             XSwitchRow(
                     title = feature.title,
@@ -456,7 +460,7 @@ internal fun WeChatStepDetailScreen(
     }
 
     XPage(scrollBehavior, topInset = topInset, contentBottomPadding = contentBottomPadding) {
-        unavailableNotice(feature, "当前宿主版本里没有找到步数上传的位置。")
+        unavailableNotice(feature, "未找到步数上传位置。")
         group(title = "开关") {
             XSwitchRow(
                     title = feature.title,
@@ -489,7 +493,7 @@ internal fun WeChatStepDetailScreen(
         group(title = "自动步数") {
             XSliderRow(
                     title = "每次增加",
-                    summary = "每 ${WeChatStepMath.MIN_INTERVAL_MINUTES}～${WeChatStepMath.MAX_INTERVAL_MINUTES} 分钟随机增加一次，设为 0 关闭",
+                    summary = "间隔随机增加，设为 0 关闭",
                     valueText = if (increment > 0) "$increment 步" else "未开启",
                     value = increment.toFloat(),
                     valueRange = 0f..XConfig.MAX_WECHAT_STEP_AUTO_STEP.toFloat(),

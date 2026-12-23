@@ -34,6 +34,7 @@ import com.x.feature.FeatureRuntime
 import com.x.feature.wechat.WeChatFeatures
 import com.x.feature.wechat.EditMessageFeature
 import com.x.feature.wechat.SnsAntiRecallFeature
+import com.x.feature.wechat.SnsCommentAntiRecallFeature
 import com.x.feature.wechat.REAL_NAME_NAMESPACE
 import com.x.feature.wechat.SnsFakeCommentFeature
 import com.x.feature.wechat.SnsFakeLikeFeature
@@ -199,7 +200,8 @@ internal class SettingsState(
         if (SettingsRestartPolicy.requiresRestart(key)) PendingRestartState.updateSettings(preferences.all)
         if (key == XSettings.KEY_FAKE_LOCATION_APPLET ||
                 key == XSettings.KEY_EXT_LOGIN_SYNC_RECENT ||
-                key == XSettings.KEY_EXT_LOGIN_AUTO_DEVICE) {
+                key == XSettings.KEY_EXT_LOGIN_AUTO_DEVICE ||
+                key == XSettings.KEY_RED_PACKET_GRAB_SELF) {
             refreshTools()
         }
         refreshChat()
@@ -214,6 +216,11 @@ internal class SettingsState(
 
     private fun appearanceFeature(key: String): String? = when {
         key == XSettings.KEY_GROUP_ACTIVITY -> WeChatFeatures.GROUP_ACTIVITY.id
+        key == XSettings.KEY_REAL_NAME_GROUP_NICKNAME ||
+                key == XSettings.KEY_REAL_NAME_MASK_REPLACEMENT -> WeChatFeatures.REAL_NAME_TAIL.id
+        key == XConfig.KEY_EDIT_MESSAGE_TIME -> WeChatFeatures.EDIT_MESSAGE.id
+        key == XSettings.KEY_SNS_COMMENT_ANTI_RECALL ||
+                key == XSettings.KEY_SNS_COMMENT_DELETED_MARK -> WeChatFeatures.SNS_ANTI_RECALL.id
         key.startsWith(MESSAGE_TIME_KEY_PREFIX) -> messageTimeSpec()?.id
         key.startsWith(MOMENTS_DETAIL_KEY_PREFIX) -> WeChatFeatures.MOMENTS_BOTTOM_DETAIL.id
         key == XSettings.KEY_MOMENTS_SOURCE_LABEL || key == XSettings.KEY_MOMENTS_SOURCE_RANDOM ->
@@ -310,6 +317,8 @@ internal class SettingsState(
                     aiCacheBytes = if (qq) null else readDataMetric { com.x.ai.AiStore(context).cacheBytes() },
                     deletedCount = if (qq) null else XDataStore.deletedCountOrNull(),
                     backupCount = if (qq) null else XDataStore.backupCountOrNull(),
+                    timeOverrideCount = if (qq) null else XDataStore.messageTimeOverrideCountOrNull(),
+                    commentArchiveCount = if (qq) null else XDataStore.snsCommentArchiveCountOrNull(),
                     failedBackupCount = if (qq) null else XDataStore.failedBackupCountOrNull(),
                     fakeLikeCount = if (qq) null else readDataMetric { SnsFakeLikeFeature.count(context) },
                     fakeCommentCount = if (qq) null else readDataMetric { SnsFakeCommentFeature.count(context) },
@@ -341,7 +350,8 @@ internal class SettingsState(
             export = { exportConfig() },
             import = { importConfig() },
             clearDeleted = { clearDeleted() },
-            clearBackups = { clearBackups() },
+            restoreMessageOriginals = { restoreMessageOriginals() },
+            clearCommentArchive = { clearCommentArchive() },
             clearFailedBackups = { clearFailedBackups() },
             clearDexCache = { clearDexCache() },
             clearAiCache = { runClean("清除 AI 缓存") {
@@ -410,55 +420,49 @@ internal class SettingsState(
         }
     }
 
-    private fun clearBackups() {
-        runClean("恢复原文") {
-            val entries = XDataStore.backupEntries()
-            val legacy = XDataStore.legacyBackupCount()
-            val unreadable = (XDataStore.backupCount() - legacy - entries.size).coerceAtLeast(0)
-            if (entries.isEmpty()) {
-                if (legacy + unreadable > 0) "${legacy + unreadable} 条旧备份或身份异常备份已保留，未自动恢复"
-                else "没有需要恢复的备份"
+    /** 恢复全部可读的编辑备份原文，返回需要提示的结果。 */
+    private fun restoreBackupContents(): String? {
+        val entries = XDataStore.backupEntries()
+        val legacy = XDataStore.legacyBackupCount()
+        val unreadable = (XDataStore.backupCount() - legacy - entries.size).coerceAtLeast(0)
+        if (entries.isEmpty()) {
+            return if (legacy + unreadable > 0) "${legacy + unreadable} 条旧备份或身份异常备份已保留，未自动恢复"
+            else null
+        }
+        val feature = EditMessageFeature.shared()
+        if (feature?.ready() != true) return "数据库未就绪，先进一次聊天再试"
+        if (feature.backupAccount().isBlank()) return "当前账号未确认，全部备份已保留，请登录后重试"
+        var restored = 0
+        var kept = 0
+        var partial = 0
+        var otherAccount = 0
+        val failed = mutableListOf<String>()
+        for (entry in entries) {
+            if (entry.identity?.account != feature.backupAccount()) {
+                otherAccount++
+                continue
+            }
+            val result = feature.restoreContent(entry.key)
+            if (result == com.x.feature.wechat.EditRestoreResult.COMPLETE) {
+                restored++
             } else {
-                val feature = EditMessageFeature.shared()
-                if (feature?.ready() != true) {
-                    "数据库未就绪，先进一次聊天再试"
-                } else if (feature.backupAccount().isBlank()) {
-                    "当前账号未确认，全部备份已保留，请登录后重试"
-                } else {
-                    var restored = 0
-                    var kept = 0
-                    var partial = 0
-                    var otherAccount = 0
-                    val failed = mutableListOf<String>()
-                    for (entry in entries) {
-                        if (entry.identity?.account != feature.backupAccount()) {
-                            otherAccount++
-                            continue
-                        }
-                        val result = feature.restoreContent(entry.key)
-                        if (result == com.x.feature.wechat.EditRestoreResult.COMPLETE) {
-                            restored++
-                        } else {
-                            if (result == com.x.feature.wechat.EditRestoreResult.QUOTE_FAILED ||
-                                    result == com.x.feature.wechat.EditRestoreResult.CLEANUP_FAILED) partial++
-                            failed.add(entry.key)
-                            kept++
-                        }
-                    }
-                    if (restored > 0) {
-                        for (id in failed) XDataStore.markBackupFailed(id)
-                    }
-                    val message = when {
-                        kept == 0 -> "已恢复${restored}条原文"
-                        partial > 0 -> "完整恢复 $restored 条，$partial 条部分完成，$kept 条备份保留，可重试"
-                        restored == 0 -> "原文未恢复：数据库可能未就绪，重进会话再试"
-                        else -> "已恢复 ${restored} 条，${kept} 条恢复失败，备份已保留"
-                    }
-                    val retained = otherAccount + legacy + unreadable
-                    message + if (retained > 0) "；另有 $retained 条其他账号、旧版或身份异常备份已保留" else ""
-                }
+                if (result == com.x.feature.wechat.EditRestoreResult.QUOTE_FAILED ||
+                        result == com.x.feature.wechat.EditRestoreResult.CLEANUP_FAILED) partial++
+                failed.add(entry.key)
+                kept++
             }
         }
+        if (restored > 0) {
+            for (id in failed) XDataStore.markBackupFailed(id)
+        }
+        val message = when {
+            kept == 0 -> "已恢复${restored}条原文"
+            partial > 0 -> "完整恢复 $restored 条，$partial 条部分完成，$kept 条备份保留，可重试"
+            restored == 0 -> "原文未恢复：数据库可能未就绪，重进会话再试"
+            else -> "已恢复 ${restored} 条，${kept} 条恢复失败，备份已保留"
+        }
+        val retained = otherAccount + legacy + unreadable
+        return message + if (retained > 0) "；另有 $retained 条其他账号、旧版或身份异常备份已保留" else ""
     }
 
     private fun recheckAdaptation(force: Boolean) {
@@ -510,11 +514,30 @@ internal class SettingsState(
                 check(!files.exists() || files.deleteRecursively()) { "接口文件清除失败，请重试" }
             }
             XDiagnostics.reset(diagnosticsPreferences)
-            val rows = XDataStore.clearAll()
+            val rows = if (FeatureRegistry.isQq(hostId)) XDataStore.clearAll()
+                    else SnsCommentAntiRecallFeature.clearArchive(XDataStore::clearAll)
             com.x.diagnostics.AdaptationCheck.forgetRestartNotice(preferences)
             check(preferences.edit().clear().commit()) { "配置清除失败，请重试" }
             com.x.feature.wechat.WeChatStepFeature.current()?.accountChanged()
             "已删除 $rows 条记录与全部缓存，重启宿主后生效。"
+        }
+    }
+
+    private fun restoreMessageOriginals() {
+        runClean("清理并恢复消息时间原文") {
+            val parts = ArrayList<String>()
+            restoreBackupContents()?.let(parts::add)
+            val removed = EditMessageFeature.shared()?.restoreTimeOverrides()
+                    ?: XDataStore.clearMessageTimeOverrides()
+            if (removed > 0) parts.add("已清理 $removed 条时间记录并恢复原始时间")
+            if (parts.isEmpty()) "没有需要恢复的消息原文或时间记录" else parts.joinToString("；")
+        }
+    }
+
+    private fun clearCommentArchive() {
+        runClean("清除评论历史归档") {
+            val removed = SnsCommentAntiRecallFeature.clearArchive()
+            "已清除 $removed 条评论历史归档并恢复列表显示，真实评论已保留"
         }
     }
 
@@ -588,12 +611,14 @@ internal class SettingsState(
                 spec.group == "AI" -> FeatureKind.AI
                 spec.configKey == XConfig.KEY_ANTI_REVOKE -> FeatureKind.ANTI_REVOKE
                 spec.configKey == XConfig.KEY_MESSAGE_TIME -> FeatureKind.MESSAGE_TIME
+                spec.id == WeChatFeatures.REAL_NAME_TAIL.id -> FeatureKind.REAL_NAME_TAIL
                 spec.id == WeChatFeatures.HOST_DIAGNOSTICS.id ||
                         spec.id == com.x.feature.qq.QqFeatures.HOST_DIAGNOSTICS.id -> FeatureKind.DIAGNOSTICS
                 spec.id == WeChatFeatures.MOMENTS_BOTTOM_DETAIL.id -> FeatureKind.MOMENTS_BOTTOM_DETAIL
                 spec.id == WeChatFeatures.SNS_ANTI_RECALL.id -> FeatureKind.SNS_ANTI_RECALL
                 spec.id == WeChatFeatures.FAKE_SNS_LIKE.id ||
-                        spec.id == WeChatFeatures.FAKE_SNS_COMMENT.id -> FeatureKind.FAKE_SNS
+                        spec.id == WeChatFeatures.FAKE_SNS_COMMENT.id ||
+                        spec.id == WeChatFeatures.FAKE_SNS_FORWARD.id -> FeatureKind.FAKE_SNS
                 spec.id == WeChatFeatures.FAKE_LOCATION.id -> FeatureKind.FAKE_LOCATION
                 spec.id == WeChatFeatures.GAME_EMOJI.id -> FeatureKind.GAME_EMOJI
                 spec.id == WeChatFeatures.FAKE_BALANCE.id -> FeatureKind.FAKE_BALANCE
@@ -607,6 +632,7 @@ internal class SettingsState(
                 spec.id == WeChatFeatures.REPEAT_MESSAGE.id -> FeatureKind.REPEAT_MESSAGE
                 spec.id == WeChatFeatures.VOICE_FORWARD.id -> FeatureKind.VOICE_FORWARD
                 spec.id == WeChatFeatures.FAKE_VOICE_DURATION.id -> FeatureKind.FAKE_VOICE_DURATION
+                spec.id == WeChatFeatures.EDIT_MESSAGE.id -> FeatureKind.EDIT_MESSAGE
                 spec.id == WeChatFeatures.AUTO_ORIGINAL_IMAGE.id -> FeatureKind.AUTO_ORIGINAL_IMAGE
                 spec.id == WeChatFeatures.WECHAT_STEP.id -> FeatureKind.WECHAT_STEP
                 spec.id == WeChatFeatures.FRIEND_CHECK.id -> FeatureKind.FRIEND_CHECK
@@ -653,6 +679,7 @@ internal class SettingsState(
         XSettings.KEY_MESSAGE_TIME_MARGIN_H -> current.copy(messageTimeMarginH = value)
         XSettings.KEY_MESSAGE_TIME_MARGIN_V -> current.copy(messageTimeMarginV = value)
         XSettings.KEY_FAKE_VOICE_DURATION_MS -> current.copy(fakeVoiceDurationMs = value)
+        XSettings.KEY_REAL_NAME_MASK_REPLACEMENT -> current.copy(realNameMaskReplacement = value)
         else -> current
     }
 
@@ -663,6 +690,7 @@ internal class SettingsState(
                 XSettings.KEY_MOMENTS_DETAIL_TEXT_FORMAT -> current.copy(textFormat = value)
                 XSettings.KEY_MOMENTS_DETAIL_TIME_FORMAT -> current.copy(timeFormat = value)
                 XSettings.KEY_MOMENTS_DETAIL_DELETED_MARK -> current.copy(deletedMark = value)
+                XSettings.KEY_SNS_COMMENT_DELETED_MARK -> current.copy(commentDeletedMark = value)
                 else -> current
             }
 
@@ -961,6 +989,9 @@ internal class SettingsState(
                 fakeVoiceDurationApplyForward = preferences.getBoolean(
                         XSettings.KEY_FAKE_VOICE_DURATION_APPLY_FORWARD, false
                 ),
+                editMessageTimeEnabled = preferences.getBoolean(
+                        XConfig.KEY_EDIT_MESSAGE_TIME, XConfig.DEFAULT_EDIT_MESSAGE_TIME
+                ),
                 autoOriginalSend = preferences.getBoolean(
                         XSettings.KEY_AUTO_ORIGINAL_SEND, XSettings.DEFAULT_AUTO_ORIGINAL_SEND
                 ),
@@ -969,7 +1000,13 @@ internal class SettingsState(
                 ),
                 autoOriginalView = preferences.getBoolean(
                         XSettings.KEY_AUTO_ORIGINAL_VIEW, XSettings.DEFAULT_AUTO_ORIGINAL_VIEW
-                )
+                ),
+                realNameGroupNickname = preferences.getBoolean(
+                        XSettings.KEY_REAL_NAME_GROUP_NICKNAME, XSettings.DEFAULT_REAL_NAME_GROUP_NICKNAME
+                ),
+                realNameMaskReplacement = preferences.getString(
+                        XSettings.KEY_REAL_NAME_MASK_REPLACEMENT, ""
+                ) ?: ""
         )
     }
 
@@ -990,7 +1027,14 @@ internal class SettingsState(
                 ),
                 deletedMark = rawOrBlank(XSettings.KEY_MOMENTS_DETAIL_DELETED_MARK),
                 antiRecallEnabled = featureStates[WeChatFeatures.SNS_ANTI_RECALL.id]
-                        ?: WeChatFeatures.SNS_ANTI_RECALL.defaultEnabled
+                        ?: WeChatFeatures.SNS_ANTI_RECALL.defaultEnabled,
+                commentAntiRecallEnabled = preferences.getBoolean(
+                        XSettings.KEY_SNS_COMMENT_ANTI_RECALL, XSettings.DEFAULT_SNS_COMMENT_ANTI_RECALL
+                ),
+                commentDeletedMark = preferences.getString(
+                        XSettings.KEY_SNS_COMMENT_DELETED_MARK,
+                        XSettings.DEFAULT_SNS_COMMENT_DELETED_MARK
+                ) ?: XSettings.DEFAULT_SNS_COMMENT_DELETED_MARK
         )
     }
 
@@ -1011,6 +1055,9 @@ internal class SettingsState(
                 redPacketWhitelist = rawOrBlank(XSettings.KEY_RED_PACKET_WHITELIST),
                 redPacketBlacklist = rawOrBlank(XSettings.KEY_RED_PACKET_BLACKLIST),
                 redPacketDelayMs = rawOrBlank(XSettings.KEY_RED_PACKET_DELAY_MS).ifBlank { "0" },
+                redPacketGrabSelf = preferences.getBoolean(
+                        XSettings.KEY_RED_PACKET_GRAB_SELF, XSettings.DEFAULT_RED_PACKET_GRAB_SELF
+                ),
                 transferFilterMode = rawOrBlank(XSettings.KEY_TRANSFER_FILTER_MODE).ifBlank { "0" },
                 transferWhitelist = rawOrBlank(XSettings.KEY_TRANSFER_WHITELIST),
                 transferBlacklist = rawOrBlank(XSettings.KEY_TRANSFER_BLACKLIST),

@@ -22,14 +22,19 @@ class ChatBinding {
             val msgId: Long,
             val raw: Any,
             val msgSvrId: Long = 0L,
-            val createTimeMillis: Long = createTimeSeconds * 1000L
-    )
+            val createTimeMillis: Long = createTimeSeconds * 1000L,
+            val sender: String? = null
+    ) {
+        /** 消息是否来自群聊会话。 */
+        val isRoom: Boolean get() = isRoomTalker(talker)
+    }
 
     /** 消息时间绘制所需字段。 */
     data class TimeInfo(
             val createTimeSeconds: Long,
             val type: Int,
-            val talker: String?
+            val talker: String?,
+            val msgId: Long = 0L
     )
 
     private val messageByView = WeakHashMap<View, Any>()
@@ -78,18 +83,29 @@ class ChatBinding {
         if (message == null) return null
         val clazz = message.javaClass
         val at = createTimeMillis(message, clazz)
+        val content = readNamed(message, clazz, "field_content") as? String
+        val isSend = intOf(readNamed(message, clazz, "field_isSend")) ?: 0
         return MessageInfo(
                 createTimeSeconds = at / 1000L,
                 type = intOf(invokeNamed(message, clazz, "getType")) ?: 0,
-                isSend = intOf(readNamed(message, clazz, "field_isSend")) ?: 0,
+                isSend = isSend,
                 talker = readNamed(message, clazz, "field_talker") as? String,
-                content = readNamed(message, clazz, "field_content") as? String,
+                content = content,
                 imgPath = readNamed(message, clazz, "field_imgPath") as? String,
                 msgId = longOf(readNamed(message, clazz, "field_msgId")) ?: 0L,
                 msgSvrId = longOf(readNamed(message, clazz, "field_msgSvrId")) ?: 0L,
                 raw = message,
-                createTimeMillis = at
+                createTimeMillis = at,
+                sender = if (isSend == 1) null else senderOf(message, clazz, content)
         )
+    }
+
+    private fun senderOf(message: Any, clazz: Class<*>, content: String?): String? {
+        for (name in SENDER_FIELDS) {
+            val value = readNamed(message, clazz, name) as? String
+            if (!value.isNullOrBlank()) return value
+        }
+        return senderPrefix(content).ifEmpty { null }
     }
 
     /** 只读消息时间绘制需要的字段。 */
@@ -99,7 +115,8 @@ class ChatBinding {
         return TimeInfo(
                 createTimeSeconds = createTimeMillis(message, clazz) / 1000L,
                 type = intOf(invokeNamed(message, clazz, "getType")) ?: 0,
-                talker = readNamed(message, clazz, "field_talker") as? String
+                talker = readNamed(message, clazz, "field_talker") as? String,
+                msgId = msgIdOf(message)
         )
     }
 
@@ -197,6 +214,23 @@ class ChatBinding {
         private const val ITEM_VIEW = "itemView"
 
         private const val SECONDS_UPPER_BOUND = 100_000_000_000L
+
+        private val SENDER_FIELDS = arrayOf("field_fromUsername", "field_sender", "field_from")
+
+        /** 群聊会话的 talker 形态。 */
+        fun isRoomTalker(talker: String?): Boolean {
+            val value = talker ?: return false
+            return value.endsWith("@chatroom") || value.endsWith("@im.chatroom")
+        }
+
+        /** 取群消息 `发送者:\n` 前缀里的发送者 ID。 */
+        fun senderPrefix(content: String?): String {
+            val text = content.orEmpty()
+            val separator = text.indexOf(":\n")
+            val xmlStart = text.indexOf("<msg")
+            if (separator !in 1..80 || (xmlStart >= 0 && separator > xmlStart)) return ""
+            return text.substring(0, separator).trim()
+        }
 
         /** 去掉群消息的 `发送者:\n` 前缀，XML 内容的主体会保留。 */
         fun stripSenderPrefix(content: String?): String {

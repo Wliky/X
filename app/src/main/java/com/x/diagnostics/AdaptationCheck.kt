@@ -146,7 +146,7 @@ object AdaptationCheck {
             val moduleVersion: String,
             val moduleStamp: String,
             val status: String,
-            /** 来源统计，例如「自动 40 / 推导 0 / 命中 40 / 缺失 0」。 */
+            /** 来源统计，例如「自动 40 / 命中 40 / 缺失 0」。 */
             val adaptation: String,
             val report: InstallReport,
             val missing: List<String>,

@@ -19,7 +19,7 @@ import java.util.concurrent.ScheduledFuture
 
 /** 支付请求的账号、消息时间与生命周期。 */
 internal data class PaymentTask(val owner: String, val id: String, val talker: String, val sender: String,
-                                val arrived: Long, val arrivalLag: Long?, val epoch: Long)
+                                val arrived: Long, val arrivalLag: Long?, val epoch: Long, val isSend: Int)
 
 /** 钱包分组共用的延迟、队列等待、回调关联与统计。 */
 internal class PaymentEngine(private val context: FeatureContext, private val spec: FeatureSpec, private val kind: PaymentKind) {
@@ -59,13 +59,14 @@ internal class PaymentEngine(private val context: FeatureContext, private val sp
 
     fun observe(onMessage: (ChatBinding.MessageInfo) -> Unit) {
         MessageInsertObserver.subscribe(context, spec.id) { info ->
-            if (PaymentPolicy.incomingCard(info.type, info.isSend) && FeatureSwitch.on(context.config, spec.configKey, false)) onMessage(info)
+            if (PaymentPolicy.acceptsCard(info.type, info.isSend, kind, PaymentPolicy.grabSelf(context.config)) &&
+                    FeatureSwitch.on(context.config, spec.configKey, false)) onMessage(info)
         }
     }
 
     fun enqueue(id: String, message: ChatBinding.MessageInfo, sender: String, owner: String = SelfAccount.wxid(app), action: (PaymentTask) -> Unit) {
         val task = PaymentTask(owner, id, message.talker.orEmpty(), sender, SystemClock.elapsedRealtime(),
-                message.createTimeMillis.takeIf { it > 0 }?.let { (System.currentTimeMillis() - it).coerceAtLeast(0) }, epoch.get())
+                message.createTimeMillis.takeIf { it > 0 }?.let { (System.currentTimeMillis() - it).coerceAtLeast(0) }, epoch.get(), message.isSend)
         worker.execute {
             if (task.owner.isBlank() || !allowed(task) || active.containsKey(key(task))) return@execute
             if (runCatching { ledger.contains(task.owner, kind, task.id) }.getOrElse {
@@ -160,7 +161,7 @@ internal class PaymentEngine(private val context: FeatureContext, private val sp
     fun allowed(task: PaymentTask): Boolean = PaymentPolicy.mayComplete(
             task.owner, task.epoch, SelfAccount.wxid(app), epoch.get(),
             FeatureSwitch.on(context.config, spec.configKey, false),
-            PaymentPolicy.allows(context.config, kind, task.talker, task.sender))
+            PaymentPolicy.allows(context.config, kind, task.talker, task.sender, task.isSend))
 
     fun cancelWaiting() {
         epoch.incrementAndGet()

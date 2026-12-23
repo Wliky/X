@@ -1,5 +1,6 @@
 package com.x.feature.wechat
 
+import com.x.config.XSettings
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -102,6 +103,129 @@ class PaymentBehaviorTest {
         assertEquals("", (TransferOperationFactory.create(TransferRequest::class.java, transfer, "alice") as TransferRequest).group)
         assertNull(TransferOperationFactory.create(String::class.java, transfer, "alice"))
     }
+
+    @Test fun `仅红包可按开关处理出站卡片且转账始终只收进站`() {
+        for (type in listOf(49, 436207665, 419430449)) {
+            for (kind in PaymentKind.entries) {
+                assertTrue(PaymentPolicy.acceptsCard(type, 0, kind, false))
+                assertTrue(PaymentPolicy.acceptsCard(type, 0, kind, true))
+                assertFalse(PaymentPolicy.acceptsCard(type, 1, kind, false))
+                assertEquals(kind == PaymentKind.RED_PACKET, PaymentPolicy.acceptsCard(type, 1, kind, true))
+                assertFalse(PaymentPolicy.acceptsCard(type, -1, kind, true))
+                assertFalse(PaymentPolicy.acceptsCard(type, 2, kind, true))
+            }
+        }
+        assertFalse(PaymentPolicy.acceptsCard(1, 1, PaymentKind.RED_PACKET, true))
+        assertFalse(PaymentPolicy.acceptsCard(3, 1, PaymentKind.RED_PACKET, true))
+    }
+
+    @Test fun `自己红包默认关闭且私聊群聊都要求显式开启`() {
+        assertFalse(PaymentPolicy.grabSelf(FakeConfig()))
+        for (talker in listOf("friend", "group@chatroom")) {
+            val message = packetMessage(talker, 1, sender = "recipient")
+            assertNull(RedPacketMessageParser.parse(message))
+            assertNull(RedPacketMessageParser.parse(message, "self", false))
+            assertNull(RedPacketMessageParser.parse(message, "", true))
+            val parsed = requireNotNull(RedPacketMessageParser.parse(message, "self", true))
+            assertEquals("self", parsed.sender)
+            assertEquals(talker, parsed.talker)
+        }
+    }
+
+    @Test fun `自己红包发送者使用当前账号且原生红包类型和地址不改变`() {
+        for (talker in listOf("friend", "group@chatroom")) {
+            for (messageType in listOf(1, 2)) {
+                val url = packetUrl + "&msgtype=$messageType&channelid=7&sendusername=recipient"
+                val message = packetMessage(talker, 1, url, "recipient")
+                val parsed = requireNotNull(RedPacketMessageParser.parse(message, "self", true))
+                assertEquals("self", parsed.sender)
+                assertEquals(url, parsed.nativeUrl)
+                assertEquals(messageType, parsed.messageType)
+                assertEquals(7, parsed.channelId)
+                assertEquals("self", requireNotNull(RedPacketMessageParser.parse(
+                        message.copy(content = message.content!!.replace("<fromusername>recipient</fromusername>", "")),
+                        "self", true)).sender)
+            }
+        }
+    }
+
+    @Test fun `入站红包在自己红包关闭时仍按真实发送者匹配名单`() {
+        for (talker in listOf("alice", "group@chatroom")) {
+            val parsed = requireNotNull(RedPacketMessageParser.parse(packetMessage(talker, 0, sender = "alice"), "self", false))
+            assertEquals("alice", parsed.sender)
+            assertTrue(PaymentPolicy.allows("1", "alice", "", parsed.talker, parsed.sender))
+            assertFalse(PaymentPolicy.allows("2", "", "alice", parsed.talker, parsed.sender))
+        }
+        val group = packetMessage("group@chatroom", 0, sender = "")
+        assertEquals("alice", requireNotNull(RedPacketMessageParser.parse(
+                group.copy(content = "alice:\n" + group.content), "self", false)).sender)
+        assertEquals("snapshot-sender", requireNotNull(RedPacketMessageParser.parse(
+                group.copy(sender = "snapshot-sender"), "self", false)).sender)
+        assertEquals("group@chatroom", requireNotNull(RedPacketMessageParser.parse(group, "self", false)).sender)
+    }
+
+    @Test fun `延迟和拆包前重新检查自己红包开关名单和任务生命周期`() {
+        val values = mutableMapOf<String, Any>(XSettings.KEY_RED_PACKET_GRAB_SELF to true)
+        val config = FakeConfig(values)
+        for (talker in listOf("friend", "group@chatroom")) {
+            val parsed = requireNotNull(RedPacketMessageParser.parse(packetMessage(talker, 1), "self", PaymentPolicy.grabSelf(config)))
+            fun allowed(kind: PaymentKind = PaymentKind.RED_PACKET) = PaymentPolicy.allows(config, kind, parsed.talker, parsed.sender, 1)
+            assertTrue(allowed())
+            assertFalse(allowed(PaymentKind.TRANSFER))
+            values[XSettings.KEY_RED_PACKET_FILTER_MODE] = "1"
+            values[XSettings.KEY_RED_PACKET_WHITELIST] = "self"
+            assertTrue(allowed())
+            values[XSettings.KEY_RED_PACKET_WHITELIST] = talker
+            assertTrue(allowed())
+            values[XSettings.KEY_RED_PACKET_WHITELIST] = "recipient"
+            assertFalse(allowed())
+            values[XSettings.KEY_RED_PACKET_FILTER_MODE] = "2"
+            values[XSettings.KEY_RED_PACKET_BLACKLIST] = "self"
+            assertFalse(allowed())
+            values[XSettings.KEY_RED_PACKET_BLACKLIST] = talker
+            assertFalse(allowed())
+            values[XSettings.KEY_RED_PACKET_FILTER_MODE] = "0"
+            assertTrue(allowed())
+            values[XSettings.KEY_RED_PACKET_GRAB_SELF] = false
+            assertFalse(allowed())
+            assertFalse(PaymentPolicy.mayComplete("self", 4, "self", 4, true, allowed()))
+            values[XSettings.KEY_RED_PACKET_GRAB_SELF] = true
+            assertTrue(allowed())
+            assertFalse(PaymentPolicy.mayComplete("self", 4, "self", 4, false, allowed()))
+            assertFalse(PaymentPolicy.mayComplete("self", 4, "other", 4, true, allowed()))
+            assertFalse(PaymentPolicy.mayComplete("self", 4, "self", 5, true, allowed()))
+        }
+    }
+
+    @Test fun `出站初次入库缺失原生地址时不猜测也不接受转账卡片`() {
+        val message = packetMessage("friend", 1)
+        assertNull(RedPacketMessageParser.parse(message.copy(content =
+                "<msg><appmsg><type>2001</type><sendid>packet</sendid></appmsg></msg>"), "self", true))
+        for (isSend in listOf(0, 1)) {
+            for (subtype in listOf(2000, 2011)) {
+                val transfer = packetMessage("friend", isSend).let {
+                    it.copy(content = it.content!!.replace("<type>2001</type>", "<type>$subtype</type>"))
+                }
+                assertNull(RedPacketMessageParser.parse(transfer, "self", true))
+            }
+        }
+    }
+
+    @Test fun `领取凭据和未确认状态不计成功金额`() {
+        val receive = JSONObject().put("sendId", "packet").put("timingIdentifier", "timing").put("amount", 9999)
+        assertNull(PaymentResponses.redPacketFen(0, receive, "packet"))
+        assertNull(PaymentResponses.redPacketFen(0, receive.put("retcode", 0), "packet"))
+        assertNull(PaymentResponses.redPacketFen(0, receive.put("receiveStatus", 0), "packet"))
+        assertNull(PaymentResponses.redPacketFen(0, receive.put("receiveStatus", 2).put("amount", -1), "packet"))
+    }
+
+    private val packetUrl = "wxpay://c2cbizmessagehandler/hongbao/receivehongbao?sendid=packet"
+
+    private fun packetMessage(talker: String, isSend: Int, url: String = packetUrl, sender: String = "recipient") =
+            ChatBinding.MessageInfo(1, 436207665, isSend, talker,
+                    "<msg><appmsg><type>2001</type><wcpayinfo><nativeurl><![CDATA[$url]]></nativeurl>" +
+                            "<fromusername>$sender</fromusername><sendertitle>红包</sendertitle></wcpayinfo></appmsg></msg>",
+                    null, 7, Any(), sender = sender)
 
     class TransferRequest(val transaction: String, val id: String, val fen: Int, val operation: String,
                           val payer: String, val invalid: Int, val extra: String, val group: String, val scene: Int,

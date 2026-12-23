@@ -13,7 +13,7 @@ object SnsHostAccess {
 
     /** 联系人存储候选类名。 */
     private val CONTACT_STORAGE_NAMES =
-            arrayOf("com.tencent.mm.storage.j4", "com.tencent.mm.storage.k4")
+            arrayOf("com.tencent.mm.storage.l4", "com.tencent.mm.storage.j4", "com.tencent.mm.storage.k4")
 
     /** 存储模块基类候选名，静态字段 mActivateSource 记着最后一次激活的存储。 */
     private val STORAGE_BASE_NAMES = arrayOf("ni5.w", "fi5.w")
@@ -27,15 +27,14 @@ object SnsHostAccess {
     /** 时间线互动区作者名工具候选名。 */
     private val COMMENT_UTIL_NAMES = arrayOf("com.tencent.mm.plugin.sns.ui.widget.t2")
 
-    /**
-     * 联系人存储，构造器与用户名取名方法都挂在它上面。
-     *
-     * 同一个版本里可能同时存在新旧两个类，旧的只有 get(String) 读单条，没有整表查询口；
-     * 先用「Q() 与 W(列名, 条件, 分组, 参数) 同时在」筛出真正的通讯录存储，再退回到单条读取。
-     */
-    fun contactsStorage(loader: ClassLoader?): Class<*>? =
-            firstMatching(loader, CONTACT_STORAGE_NAMES) { type -> hasContactQuery(type) }
-                    ?: firstMatching(loader, CONTACT_STORAGE_NAMES) { type -> hasContactLookup(type) }
+    /** 朋友圈取名门面对应的联系人存储，缺少门面时按整表查询与单条查询签名识别。 */
+    fun contactsStorage(loader: ClassLoader?): Class<*>? {
+        val facade = snsStorage(loader)
+        val types = CONTACT_STORAGE_NAMES.mapNotNull { load(loader, it) }
+        return types.firstOrNull { facade != null && facade.isAssignableFrom(it) && hasContactLookup(it) }
+                ?: types.firstOrNull(::hasContactQuery)
+                ?: types.firstOrNull(::hasContactLookup)
+    }
 
     /** 联系人查询 (String) -> Contact：混淆名逐版本变，只能按签名认。 */
     fun contactLookups(contacts: Class<*>): List<Method> {
@@ -47,15 +46,6 @@ object SnsHostAccess {
         }
     }
 
-    /** 好友判断 (String) -> boolean。 */
-    fun friendChecks(contacts: Class<*>): List<Method> =
-            declaredOf(contacts) { method ->
-                method.parameterTypes.size == 1 &&
-                        method.parameterTypes[0] == String::class.java &&
-                        (method.returnType == java.lang.Boolean.TYPE ||
-                                method.returnType == Boolean::class.javaObjectType)
-            }
-
     /** 通讯录取名 (String) -> String；微信这条是静态方法，不能按实例方法筛。 */
     fun nameLookups(contacts: Class<*>): List<Method> =
             declaredOf(contacts, includeStatic = true) { method ->
@@ -63,24 +53,6 @@ object SnsHostAccess {
                         method.parameterTypes[0] == String::class.java &&
                         method.returnType == String::class.java
             }
-
-    /** 类自身与继承链上的单参 String 方法总数，只用来打诊断日志。 */
-    fun probeStringMethods(contacts: Class<*>): List<String> {
-        val result = ArrayList<String>()
-        var current: Class<*>? = contacts
-        while (current != null && current != Any::class.java) {
-            val names = ArrayList<String>()
-            for (method in current.declaredMethods) {
-                if (method.parameterTypes.size != 1) continue
-                if (method.parameterTypes[0] != String::class.java) continue
-                val kind = if (Modifier.isStatic(method.modifiers)) "静态" else "实例"
-                names.add("${method.name} 返回 ${method.returnType.simpleName}（$kind）")
-            }
-            result.add("${current.name}[${names.joinToString(",")}]")
-            current = current.superclass
-        }
-        return result
-    }
 
     /** 沿继承链收集方法，子类同名同签名覆盖父类。 */
     private fun declaredOf(

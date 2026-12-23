@@ -109,7 +109,7 @@ internal fun AiFeatureScreen(
         })
     }) {
         unavailableNotice(feature, "所需接口尚未就绪")
-        group(title = "功能") {
+        group(title = "开关") {
             XSwitchRow(feature.title, feature.summary, icon = feature.listIcon(), checked = enabled,
                     enabled = feature.switchEnabled && !operation.busy, onCheckedChange = { enabled = it })
         }
@@ -121,8 +121,8 @@ internal fun AiFeatureScreen(
                         recipients = selected
                     }
                 })
-                XSwitchRow("合并连续文字", "同一人 1.5 秒内的最多 4 条文字合并回复", icon = XIcons.Messages,
-                        checked = options.combine, enabled = !operation.busy,
+                XSwitchRow("合并连续文字", "1.5 秒内最多 4 条文字合并回复", icon = XIcons.Messages,
+                        checked = options.combine, enabled = enabled && !operation.busy,
                         onCheckedChange = { options = options.copy(combine = it) })
                 XArrowRow("自定义提示词", prompt.replace('\n', ' ').take(48).ifBlank { "使用默认提示词" },
                         icon = XIcons.Notes, enabled = enabled && !operation.busy, onClick = {
@@ -131,10 +131,10 @@ internal fun AiFeatureScreen(
                         prompt = text.trim().takeIf { it != AiText.DEFAULT_REPLY_PROMPT }.orEmpty()
                     }
                 })
-                XSwitchRow("调用通用 API", "允许模型调用已勾选“允许 AI 调用”的接口", icon = XIcons.Settings,
+                XSwitchRow("调用通用 API", "允许调用已授权的通用接口", icon = XIcons.Settings,
                         checked = options.apiTools, enabled = enabled && !operation.busy, onCheckedChange = { options = options.copy(apiTools = it) })
                 XArrowRow("清空上下文", "清除当前账号的全部回复上下文", icon = XIcons.Delete,
-                        enabled = !operation.busy && service != null) {
+                        enabled = enabled && !operation.busy && service != null) {
                     operation.start("正在清空上下文", { callback -> requireNotNull(service).clearReplyContext(owner, null, callback) }) { response ->
                         XToast.show(context, response.fold({ "已清空回复上下文" }, { it.message ?: "上下文清空失败" }))
                     }
@@ -145,14 +145,14 @@ internal fun AiFeatureScreen(
                 XDropdownRow("上下文条数", summary = "从最近的消息中筛选相关背景", icon = XIcons.Messages,
                         items = remember { AiStore.REPLY_CONTEXT_OPTIONS.map { "$it 条" } },
                         selectedIndex = AiStore.REPLY_CONTEXT_OPTIONS.indexOf(contextCount).coerceAtLeast(0),
-                        enabled = !operation.busy) { contextCount = AiStore.REPLY_CONTEXT_OPTIONS[it] }
-                ToolLimitRow("调用轮数", "模型与工具往返最多几轮", 2..12, limits.rounds, !operation.busy) {
+                        enabled = enabled && !operation.busy) { contextCount = AiStore.REPLY_CONTEXT_OPTIONS[it] }
+                ToolLimitRow("调用轮数", "模型与工具往返最多几轮", 2..12, limits.rounds, enabled && !operation.busy) {
                     options = options.copy(limits = limits.copy(rounds = it))
                 }
-                ToolLimitRow("调用总次数", "所有工具调用合计次数", 1..24, limits.calls, !operation.busy) {
+                ToolLimitRow("调用总次数", "所有工具调用合计次数", 1..24, limits.calls, enabled && !operation.busy) {
                     options = options.copy(limits = limits.copy(calls = it))
                 }
-                ToolLimitRow("媒体生成次数", "图片、语音、视频生成次数", 1..3, limits.media, !operation.busy) {
+                ToolLimitRow("媒体生成次数", "图片、语音、视频生成次数", 1..3, limits.media, enabled && !operation.busy) {
                     options = options.copy(limits = limits.copy(media = it))
                 }
             }

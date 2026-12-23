@@ -604,6 +604,7 @@ internal fun XChip(
         selected: Boolean? = null,
         minWidth: Dp = 64.dp,
         minHeight: Dp = 40.dp,
+        insideMargin: PaddingValues = PaddingValues(horizontal = 8.dp),
         content: @Composable () -> Unit
 ) {
     Button(
@@ -617,7 +618,7 @@ internal fun XChip(
             minWidth = minWidth,
             minHeight = minHeight,
             colors = if (selected == true) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
-            insideMargin = PaddingValues(horizontal = 8.dp)
+            insideMargin = insideMargin
     ) {
         content()
     }
@@ -726,7 +727,8 @@ internal fun XDialogActions(
         closeText: String? = "取消",
         secondaryText: String? = null,
         onSecondary: (() -> Unit)? = null,
-        enabled: Boolean = true
+        enabled: Boolean = true,
+        primaryEnabled: Boolean = true
 ) {
     Column(
             modifier = Modifier.fillMaxWidth(),
@@ -750,7 +752,7 @@ internal fun XDialogActions(
             }
             TextButton(
                     text = primaryText,
-                    enabled = enabled,
+                    enabled = enabled && primaryEnabled,
                     onClick = onPrimary,
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.textButtonColorsPrimary()
@@ -765,7 +767,7 @@ internal fun XDialogActions(
                 }
                 TextButton(
                         text = primaryText,
-                        enabled = enabled,
+                        enabled = enabled && primaryEnabled,
                         onClick = onPrimary,
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.textButtonColorsPrimary()

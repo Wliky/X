@@ -1,5 +1,6 @@
 package com.x.ui
 
+import com.x.config.XSettings
 import com.x.diagnostics.FeatureHealth
 import com.x.diagnostics.HealthState
 import com.x.diagnostics.isIssue
@@ -29,9 +30,12 @@ internal data class ChatUi(
         val messageTimeMarginV: String = "",
         val fakeVoiceDurationMs: String = "",
         val fakeVoiceDurationApplyForward: Boolean = false,
+        val editMessageTimeEnabled: Boolean = false,
         val autoOriginalSend: Boolean = true,
         val autoOriginalLive: Boolean = true,
-        val autoOriginalView: Boolean = true
+        val autoOriginalView: Boolean = true,
+        val realNameGroupNickname: Boolean = XSettings.DEFAULT_REAL_NAME_GROUP_NICKNAME,
+        val realNameMaskReplacement: String = ""
 )
 
 internal enum class FeatureGroup(val title: String) {
@@ -49,6 +53,7 @@ internal enum class FeatureKind {
     ANTI_REVOKE,
     MESSAGE_TIME,
     MESSAGE_TAIL,
+    REAL_NAME_TAIL,
     MOMENTS_BOTTOM_DETAIL,
     SNS_ANTI_RECALL,
     FAKE_SNS,
@@ -63,6 +68,7 @@ internal enum class FeatureKind {
     REPEAT_MESSAGE,
     VOICE_FORWARD,
     FAKE_VOICE_DURATION,
+    EDIT_MESSAGE,
     AUTO_ORIGINAL_IMAGE,
     FRIEND_CHECK,
     WECHAT_STEP,
@@ -87,6 +93,7 @@ internal data class ToolsUi(
         val redPacketWhitelist: String = "",
         val redPacketBlacklist: String = "",
         val redPacketDelayMs: String = "0",
+        val redPacketGrabSelf: Boolean = XSettings.DEFAULT_RED_PACKET_GRAB_SELF,
         val transferFilterMode: String = "0",
         val transferWhitelist: String = "",
         val transferBlacklist: String = "",
@@ -107,7 +114,9 @@ internal data class MomentsUi(
         val timeFormat: String = "",
         val hideGroupIcon: Boolean = false,
         val deletedMark: String = "",
-        val antiRecallEnabled: Boolean = false
+        val antiRecallEnabled: Boolean = false,
+        val commentAntiRecallEnabled: Boolean = XSettings.DEFAULT_SNS_COMMENT_ANTI_RECALL,
+        val commentDeletedMark: String = XSettings.DEFAULT_SNS_COMMENT_DELETED_MARK
 )
 
 /** 列表副标题展示不可用原因或功能效果。 */

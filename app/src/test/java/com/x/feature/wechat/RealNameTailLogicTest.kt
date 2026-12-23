@@ -1,5 +1,8 @@
 package com.x.feature.wechat
 
+import com.x.config.ConfigSource
+import com.x.config.XConfig
+import com.x.config.XSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -57,6 +60,110 @@ class RealNameTailLogicTest {
         assertEquals("", RealNameTailLogic.display(""))
         assertEquals("", RealNameTailLogic.display("error"))
         assertEquals("", RealNameTailLogic.display(null))
+    }
+
+    @Test
+    fun nicknameSuffixUsesPlainMaskedName() {
+        assertEquals(" (*涛)", RealNameTailLogic.nicknameSuffix("昵称", "*涛", true))
+        assertEquals(" (**涛)", RealNameTailLogic.nicknameSuffix("昵称", "王大涛", true))
+        assertEquals(" (*涛)", RealNameTailLogic.nicknameSuffix(StringBuilder("昵称"), "涛", true))
+    }
+
+    @Test
+    fun nicknameDisplayReplacesAnyStarCountWithOnePrefix() {
+        val style = RealNameTailLogic.NicknameStyle("小")
+        assertEquals("小帮", RealNameTailLogic.nicknameDisplay("***帮", style))
+        assertEquals("小帮", RealNameTailLogic.nicknameDisplay("**帮", style))
+        assertEquals("小帮", RealNameTailLogic.nicknameDisplay("*帮", style))
+        assertEquals("小帮", RealNameTailLogic.nicknameDisplay("王大帮", style))
+        assertEquals("小帮", RealNameTailLogic.nicknameDisplay("帮", style))
+        assertEquals(" (小帮)", RealNameTailLogic.nicknameSuffix("昵称", "***帮", true, style))
+        assertEquals("", RealNameTailLogic.nicknameSuffix("昵称 (小帮)", "**帮", true, style))
+        assertEquals("", RealNameTailLogic.nicknameSuffix("昵称(小帮)", "**帮", true, style))
+        assertEquals("**帮", RealNameTailLogic.nicknameDisplay("**帮", RealNameTailLogic.NicknameStyle()))
+        assertEquals("**帮", RealNameTailLogic.nicknameDisplay("**帮", RealNameTailLogic.NicknameStyle("  ")))
+        assertEquals("小帮", RealNameTailLogic.nicknameDisplay("**帮", RealNameTailLogic.NicknameStyle(" 小 ")))
+    }
+
+    @Test
+    fun nicknameSuffixNeedsNicknameAndValidCache() {
+        assertEquals("", RealNameTailLogic.nicknameSuffix("", "*涛", true))
+        assertEquals("", RealNameTailLogic.nicknameSuffix("  ", "*涛", true))
+        for (cached in listOf(null, "", "  ", "error", "wxid_abc")) {
+            assertEquals("", RealNameTailLogic.nicknameSuffix("昵称", cached, true))
+        }
+    }
+
+    @Test
+    fun nicknameSuffixOnlyDeduplicatesIdenticalCompleteSuffix() {
+        assertEquals("", RealNameTailLogic.nicknameSuffix("昵称 (*涛)", "*涛", true))
+        assertEquals("", RealNameTailLogic.nicknameSuffix("昵称(*涛)", "*涛", true))
+        for (nickname in listOf("小涛", "昵称涛", "昵称*涛", "昵称 (*涛呀", "昵称（*涛）")) {
+            assertEquals(" (*涛)", RealNameTailLogic.nicknameSuffix(nickname, "*涛", true))
+        }
+    }
+
+    @Test
+    fun nicknameSuffixIsIdempotentAcrossRepeatedBinds() {
+        var nickname = "昵称"
+        repeat(5) {
+            nickname += RealNameTailLogic.nicknameSuffix(nickname, "*涛", true)
+        }
+        assertEquals("昵称 (*涛)", nickname)
+    }
+
+    @Test
+    fun nicknameSwitchOffSuppressesSuffixWithoutChangingCachedDisplay() {
+        assertEquals("", RealNameTailLogic.nicknameSuffix("昵称", "*涛", false))
+        assertEquals("*涛", RealNameTailLogic.display("*涛"))
+        assertEquals(" (*涛)", RealNameTailLogic.nicknameSuffix("昵称", "*涛", true))
+    }
+
+    @Test
+    fun nicknamePolicyRequiresAllThreeSwitches() {
+        for (module in listOf(false, true)) {
+            for (feature in listOf(false, true)) {
+                for (nickname in listOf(false, true)) {
+                    assertEquals(module && feature && nickname, nicknameEnabled(module, feature, nickname))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun nicknameSubSwitchDefaultsToEnabled() {
+        assertTrue(XSettings.DEFAULT_REAL_NAME_GROUP_NICKNAME)
+        assertTrue(nicknameEnabled(module = true, feature = true))
+        assertFalse(nicknameEnabled(module = false, feature = true))
+        assertFalse(nicknameEnabled(module = true, feature = false))
+    }
+
+    @Test
+    fun nicknameOwnershipRequiresOriginalTextInstance() {
+        val displayed = StringBuilder("昵称*涛")
+        assertTrue(RealNameTailLogic.ownsNicknameText(displayed, displayed, "昵称*涛"))
+        assertFalse(RealNameTailLogic.ownsNicknameText(StringBuilder("昵称*涛"), displayed, "昵称*涛"))
+    }
+
+    @Test
+    fun nicknameOwnershipRejectsHostTextChangedInPlace() {
+        val displayed = StringBuilder("昵称*涛")
+        displayed.replace(0, displayed.length, "其他昵称")
+        assertFalse(RealNameTailLogic.ownsNicknameText(displayed, displayed, "昵称*涛"))
+    }
+
+    private fun nicknameEnabled(module: Boolean, feature: Boolean, nickname: Boolean? = null): Boolean {
+        val values = mutableMapOf(XConfig.KEY_ENABLED to module, XConfig.KEY_REAL_NAME_TAIL to feature)
+        if (nickname != null) values[XSettings.KEY_REAL_NAME_GROUP_NICKNAME] = nickname
+        val config = object : ConfigSource {
+            override val origin = "test"
+            override fun getBoolean(key: String, default: Boolean): Boolean = values[key] ?: default
+            override fun getString(key: String, default: String): String = default
+        }
+        return RealNameTailLogic.groupNicknameEnabled(
+                FeatureSwitch.on(config, XConfig.KEY_REAL_NAME_TAIL, XConfig.DEFAULT_REAL_NAME_TAIL),
+                config.getBoolean(XSettings.KEY_REAL_NAME_GROUP_NICKNAME, XSettings.DEFAULT_REAL_NAME_GROUP_NICKNAME)
+        )
     }
 
     @Test

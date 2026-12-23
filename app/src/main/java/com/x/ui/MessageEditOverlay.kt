@@ -12,10 +12,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.x.ui.components.XDateTimePicker
 import com.x.ui.components.XDialogActions
 import com.x.ui.components.XDialogForm
 import com.x.ui.components.XDialogSummary
 import com.x.ui.components.XLabeledInput
+import java.time.LocalDateTime
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowDialog
@@ -29,6 +31,12 @@ object MessageEditOverlay {
 
     interface Callbacks {
         fun onSave(text: String, quoted: String): Boolean
+        fun onRestore(): Boolean
+        fun errorMessage(): String = ""
+    }
+
+    interface TimeCallbacks {
+        fun onSave(time: LocalDateTime): Boolean
         fun onRestore(): Boolean
         fun errorMessage(): String = ""
     }
@@ -76,6 +84,51 @@ object MessageEditOverlay {
                         callbacks = object : Callbacks {
                             override fun onSave(text: String, quoted: String): Boolean =
                                     current === session && session.visible && callbacks.onSave(text, quoted)
+
+                            override fun onRestore(): Boolean = current === session && session.visible && callbacks.onRestore()
+                            override fun errorMessage(): String = callbacks.errorMessage()
+                        },
+                        onClose = close,
+                        onDismissFinished = { finish(session) }
+                )
+            }
+        }
+        current?.let { previous -> previous.next = ::attach; previous.visible = false } ?: attach()
+
+        return object : Handle {
+            override fun close() = close()
+            override fun isShowing(): Boolean = current === session && session.visible
+        }
+    }
+
+    @JvmStatic
+    fun showTime(
+        activity: Activity,
+        title: String,
+        summary: String,
+        value: LocalDateTime,
+        hasBackup: Boolean,
+        callbacks: TimeCallbacks,
+        unavailableReason: String? = null
+    ): Handle {
+        val mount = OverlayMount.create(activity) ?: return EmptyHandle
+        val session = Session(mount)
+        val close = { session.visible = false }
+        fun attach() {
+            if (!session.visible || activity.isFinishing || activity.isDestroyed) return
+            mount.attach()
+            current = session
+            mount.setThemedContent(activity) {
+                TimeContent(
+                        show = session.visible,
+                        title = title,
+                        summary = summary,
+                        value = value,
+                        hasBackup = hasBackup,
+                        unavailableReason = unavailableReason,
+                        callbacks = object : TimeCallbacks {
+                            override fun onSave(time: LocalDateTime): Boolean =
+                                    current === session && session.visible && callbacks.onSave(time)
 
                             override fun onRestore(): Boolean = current === session && session.visible && callbacks.onRestore()
                             override fun errorMessage(): String = callbacks.errorMessage()
@@ -185,6 +238,71 @@ object MessageEditOverlay {
                                 error = ""
                             }
                     )
+                }
+            }
+        }
+    }
+
+
+    @Composable
+    private fun TimeContent(
+            show: Boolean,
+            title: String,
+            summary: String,
+            value: LocalDateTime,
+            hasBackup: Boolean,
+            unavailableReason: String?,
+            callbacks: TimeCallbacks,
+            onClose: () -> Unit,
+            onDismissFinished: () -> Unit
+    ) {
+        var selected by remember { mutableStateOf(value) }
+        var error by remember { mutableStateOf("") }
+
+        WindowDialog(
+                show = show,
+                title = title,
+                onDismissRequest = onClose,
+                onDismissFinished = onDismissFinished
+        ) {
+            XDialogForm(
+                    contentSpacing = 12.dp,
+                    actions = {
+                        if (error.isNotBlank()) {
+                            Text(
+                                    text = error,
+                                    style = MiuixTheme.textStyles.footnote2,
+                                    color = MiuixTheme.colorScheme.error,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    textAlign = TextAlign.End
+                            )
+                        }
+                        XDialogActions(
+                                primaryText = "保存",
+                                primaryEnabled = unavailableReason == null,
+                                onPrimary = {
+                                    if (unavailableReason != null) return@XDialogActions
+                                    if (callbacks.onSave(selected)) {
+                                        onClose()
+                                    } else {
+                                        error = callbacks.errorMessage().ifBlank { "保存失败，显示记录已保留，请重试" }
+                                    }
+                                },
+                                onClose = onClose,
+                                secondaryText = if (hasBackup) "恢复原时间" else null,
+                                onSecondary = {
+                                    if (callbacks.onRestore()) onClose()
+                                    else error = callbacks.errorMessage().ifBlank { "恢复失败，显示记录已保留，请重试" }
+                                }
+                        )
+                    }
+            ) {
+                XDialogSummary(summary, emptyText = "当前时间未知")
+                if (unavailableReason != null) {
+                    XDialogSummary("$unavailableReason；仍可恢复原时间")
+                } else XDateTimePicker(selected) {
+                    selected = it
+                    error = ""
                 }
             }
         }

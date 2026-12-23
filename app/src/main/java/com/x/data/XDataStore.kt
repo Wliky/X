@@ -16,6 +16,7 @@ object XDataStore {
     private const val DIR_NAME = "x_data"
     private const val DB_NAME = "x_data.db"
     private const val MAX_BACKUP = 100
+    internal const val SNS_COMMENT_ARCHIVE_PREFIX = "sns_comment_anti_recall:"
     private const val FORCE_CLEAR_THRESHOLD = 2
 
     /** 数据库实例。 */
@@ -97,6 +98,21 @@ object XDataStore {
                 + "previous_content TEXT NOT NULL,quoted_identity TEXT,quoted_content TEXT,"
                 + "quoted_expected TEXT,quoted_previous TEXT,created_at INTEGER NOT NULL,"
                 + "fail_count INTEGER NOT NULL DEFAULT 0)")
+        ensureMessageTimeOverrideTable(db)
+    }
+
+    /** 时间覆盖表按当前字段建立，旧字段表直接重建。 */
+    private fun ensureMessageTimeOverrideTable(db: SQLiteDatabase) {
+        val columns = ArrayList<String>()
+        db.rawQuery("PRAGMA table_info(message_time_override)", null).use { cursor ->
+            while (cursor.moveToNext()) columns.add(cursor.getString(1))
+        }
+        if ("format" in columns) return
+        if (columns.isNotEmpty()) db.execSQL("DROP TABLE IF EXISTS message_time_override")
+        db.execSQL("CREATE TABLE IF NOT EXISTS message_time_override("
+                + "account TEXT NOT NULL,msg_id INTEGER NOT NULL,format TEXT NOT NULL,talker TEXT NOT NULL,"
+                + "create_time INTEGER NOT NULL,override_ms INTEGER NOT NULL,updated_at INTEGER NOT NULL,"
+                + "PRIMARY KEY(account,msg_id,format))")
     }
 
     /** 载入删除记录到内存。 */
@@ -258,6 +274,80 @@ object XDataStore {
                 text("expected_content"), text("previous_content"))
     }
 
+    /** 全部消息时间显示覆盖记录。 */
+    @Synchronized
+    fun messageTimeOverrides(): List<MessageTimeOverride> {
+        val entries = ArrayList<MessageTimeOverride>()
+        val db = database ?: return entries
+        try {
+            db.rawQuery("SELECT account,msg_id,format,talker,create_time,override_ms FROM message_time_override", null)
+                    .use { cursor ->
+                        while (cursor.moveToNext()) {
+                            val entry = MessageTimeOverride(cursor.getString(0), cursor.getLong(1),
+                                    cursor.getString(2), cursor.getString(3), cursor.getLong(4),
+                                    cursor.getLong(5))
+                            if (entry.valid) entries.add(entry)
+                        }
+                    }
+        } catch (throwable: Throwable) {
+            XLog.w(TAG, "读取消息时间覆盖列表失败：" + XLog.errorType(throwable))
+        }
+        return entries
+    }
+
+    /** 保存一条消息时间显示覆盖。 */
+    @Synchronized
+    fun saveMessageTimeOverride(override: MessageTimeOverride): Boolean {
+        if (!override.valid) return false
+        val db = database ?: return false
+        return try {
+            db.execSQL("INSERT OR REPLACE INTO message_time_override"
+                    + "(account,msg_id,format,talker,create_time,override_ms,updated_at) VALUES(?,?,?,?,?,?,?)",
+                    arrayOf<Any>(override.account, override.msgId, override.format, override.talker,
+                            override.createTimeSeconds, override.overrideMillis, System.currentTimeMillis()))
+            true
+        } catch (throwable: Throwable) {
+            XLog.w(TAG, "保存消息时间覆盖失败：" + XLog.errorType(throwable))
+            false
+        }
+    }
+
+    /** 删除一条消息时间显示覆盖。 */
+    @Synchronized
+    fun deleteMessageTimeOverride(account: String, msgId: Long, format: String, talker: String,
+                                  createTimeSeconds: Long): Boolean {
+        if (account.isBlank() || msgId <= 0L || format.isBlank() || talker.isBlank() ||
+                createTimeSeconds <= 0L) return false
+        val db = database ?: return false
+        return try {
+            db.delete("message_time_override",
+                    "account=? AND msg_id=? AND format=? AND talker=? AND create_time=?",
+                    arrayOf(account, msgId.toString(), format, talker, createTimeSeconds.toString()))
+            true
+        } catch (throwable: Throwable) {
+            XLog.w(TAG, "删除消息时间覆盖失败：" + XLog.errorType(throwable))
+            false
+        }
+    }
+
+    /** 消息时间显示覆盖条数。 */
+    fun messageTimeOverrideCount(): Int = messageTimeOverrideCountOrNull() ?: 0
+
+    internal fun messageTimeOverrideCountOrNull(): Int? =
+            queryCountOrNull("SELECT COUNT(*) FROM message_time_override")
+
+    /** 清空全部消息时间显示覆盖。 */
+    @Synchronized
+    fun clearMessageTimeOverrides(): Int {
+        val db = checkNotNull(database) { "时间显示记录暂不可用，请重试" }
+        return try {
+            db.delete("message_time_override", null, null)
+        } catch (throwable: Throwable) {
+            XLog.w(TAG, "清空消息时间覆盖失败：" + XLog.errorType(throwable))
+            throw IllegalStateException("恢复时间显示失败，记录已保留，请重试", throwable)
+        }
+    }
+
     /** 备份条数。 */
     fun backupCount(): Int = backupCountOrNull() ?: 0
 
@@ -340,6 +430,26 @@ object XDataStore {
             "SELECT COUNT(*) FROM module_preferences WHERE namespace = ?",
             arrayOf(namespace))
 
+    /** 本宿主全部账号的真实评论原文归档数。 */
+    internal fun snsCommentArchiveCountOrNull(): Int? = queryCountOrNull(
+            "SELECT COUNT(*) FROM module_preferences WHERE namespace GLOB ? AND key GLOB 'node:*'",
+            arrayOf("$SNS_COMMENT_ARCHIVE_PREFIX*"))
+
+    /** 清空真实评论归档、索引与删除标记，返回原文节点数。 */
+    @Synchronized
+    internal fun clearSnsCommentArchive(): Int {
+        val db = checkNotNull(database) { "评论历史归档暂不可用，请重试" }
+        db.beginTransaction()
+        try {
+            val removed = checkNotNull(snsCommentArchiveCountOrNull()) { "评论历史归档读取失败，请重试" }
+            db.delete("module_preferences", "namespace GLOB ?", arrayOf("$SNS_COMMENT_ARCHIVE_PREFIX*"))
+            db.setTransactionSuccessful()
+            return removed
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     /** 清空一个分区，返回删掉的键数量。 */
     fun clearNamespace(namespace: String): Int {
         val db = database ?: return 0
@@ -361,7 +471,7 @@ object XDataStore {
         db.beginTransaction()
         try {
             for (table in listOf("module_preferences", "sns_deleted", "edit_backup",
-                    "edit_backup_quote", "edit_backup_v2")) {
+                    "edit_backup_quote", "edit_backup_v2", "message_time_override")) {
                 removed += db.delete(table, null, null)
             }
             db.setTransactionSuccessful()

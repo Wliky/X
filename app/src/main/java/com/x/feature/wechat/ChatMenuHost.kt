@@ -39,6 +39,10 @@ object ChatMenuHost {
 
     private val actions = LinkedHashMap<Int, ChatMenuAction>()
     private val bindListeners = ArrayList<(View?, Int) -> Unit>()
+    private val beforeBindListeners = ArrayList<(View?, Int) -> (() -> Unit)?>()
+
+    @Volatile
+    private var beforeListenerSnapshot: Array<(View?, Int) -> (() -> Unit)?> = emptyArray()
 
     /** 绑定回调的无锁快照，登记时整体替换。 */
     @Volatile
@@ -105,6 +109,23 @@ object ChatMenuHost {
         }
     }
 
+    /** 宿主绑定前还原消息行上的临时显示。 */
+    internal fun onBeforeBind(context: FeatureContext, listener: (View?, Int) -> (() -> Unit)?) {
+        val owned: (View?, Int) -> (() -> Unit)? = { view, position ->
+            if (context.hooks.isActive) listener(view, position) else null
+        }
+        synchronized(beforeBindListeners) {
+            beforeBindListeners.add(owned)
+            beforeListenerSnapshot = beforeBindListeners.toTypedArray()
+        }
+        context.hooks.onRollback {
+            synchronized(beforeBindListeners) {
+                beforeBindListeners.remove(owned)
+                beforeListenerSnapshot = beforeBindListeners.toTypedArray()
+            }
+        }
+    }
+
     /** 取 itemView 字段，按 holder 类缓存。 */
     private fun itemViewFieldOf(holder: Any?): Field? {
         if (holder == null) return null
@@ -132,29 +153,47 @@ object ChatMenuHost {
             context.hooks.hook(
                     bind,
                     XposedInterface.Hooker { chain ->
-                        val result = chain.proceed()
-                        try {
-                            val args = chain.getArgs()
-                            val holder = args.getOrNull(0)
-                            val position = Reflect.intOf(args.getOrNull(1)) ?: -1
-                            val owner = chain.getThisObject()
-                            if (owner != null && lastAdapter?.get() !== owner) {
-                                lastAdapter = WeakReference(owner)
-                            }
-                            binding.remember(owner, holder, position)
-                            val view = Reflect.read(holder, itemViewFieldOf(holder)) as? View
-                            if (view != null) {
-                                for (listener in listenerSnapshot) {
-                                    try {
-                                        listener(view, position)
-                                    } catch (_: Throwable) {
-                                        continue
+                        ChatBindLifecycle.run { cleanups ->
+                            try {
+                                val args = chain.getArgs()
+                                val holder = args.getOrNull(0)
+                                val position = Reflect.intOf(args.getOrNull(1)) ?: -1
+                                val view = Reflect.read(holder, itemViewFieldOf(holder)) as? View
+                                if (view != null) {
+                                    for (listener in beforeListenerSnapshot) {
+                                        try {
+                                            listener(view, position)?.let { cleanups.add(it) }
+                                        } catch (_: Throwable) {
+                                            continue
+                                        }
                                     }
                                 }
+                            } catch (_: Throwable) {
                             }
-                        } catch (_: Throwable) {
+                            val result = chain.proceed()
+                            try {
+                                val args = chain.getArgs()
+                                val holder = args.getOrNull(0)
+                                val position = Reflect.intOf(args.getOrNull(1)) ?: -1
+                                val owner = chain.getThisObject()
+                                if (owner != null && lastAdapter?.get() !== owner) {
+                                    lastAdapter = WeakReference(owner)
+                                }
+                                binding.remember(owner, holder, position)
+                                val view = Reflect.read(holder, itemViewFieldOf(holder)) as? View
+                                if (view != null) {
+                                    for (listener in listenerSnapshot) {
+                                        try {
+                                            listener(view, position)
+                                        } catch (_: Throwable) {
+                                            continue
+                                        }
+                                    }
+                                }
+                            } catch (_: Throwable) {
+                            }
+                            result
                         }
-                        result
                     },
                     "x.chat.bind"
             )
@@ -266,5 +305,22 @@ object ChatMenuHost {
         if (direct != null) return direct
         val mapped = synchronized(aliases) { aliases[itemId] } ?: return null
         return synchronized(actions) { actions[mapped] }
+    }
+}
+
+/** 消息绑定生命周期的逆序清理。 */
+internal object ChatBindLifecycle {
+    fun <T> run(block: (MutableList<() -> Unit>) -> T): T {
+        val cleanups = ArrayList<() -> Unit>()
+        try {
+            return block(cleanups)
+        } finally {
+            for (cleanup in cleanups.asReversed()) {
+                try {
+                    cleanup()
+                } catch (_: Throwable) {
+                }
+            }
+        }
     }
 }

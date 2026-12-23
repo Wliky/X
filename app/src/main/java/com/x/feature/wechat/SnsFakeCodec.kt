@@ -54,8 +54,18 @@ internal object SnsFakeCodec {
             entry: SnsFakeStore.Entry?
     ): Result {
         if (source == null || source.isEmpty()) return Result(source, false)
+        val snsObject = parseObject(loader, source) ?: return Result(source, false)
+        return mergeObject(snsObject, likeClass, commentClass, source, entry)
+    }
+
+    internal fun mergeObject(
+            snsObject: Any,
+            likeClass: Class<*>?,
+            commentClass: Class<*>?,
+            source: ByteArray,
+            entry: SnsFakeStore.Entry?
+    ): Result {
         try {
-            val snsObject = parseObject(loader, source) ?: return Result(source, false)
             val likes = nodeList(snsObject, "LikeUserList") ?: return Result(source, false)
             val comments = nodeList(snsObject, "CommentUserList") ?: return Result(source, false)
             val oldLikeCount = intField(snsObject, "LikeCount")
@@ -64,21 +74,20 @@ internal object SnsFakeCodec {
             val oldCommentListCount = intField(snsObject, "CommentUserListCount")
 
             // 必须用列表元素的真实类型，塞错类会被微信按 LikeUser 解码时错位，界面上什么都不显示。
-            val likeType = if (likeClass != null) likeClass
-            else if (likes.isEmpty()) null else likes[0].javaClass
-            val commentType = if (commentClass != null) commentClass
-            else if (comments.isEmpty()) null else comments[0].javaClass
+            val likeType = likeClass ?: likes.firstOrNull()?.javaClass ?: commentClass
+                    ?: comments.firstOrNull()?.javaClass
+            val commentType = commentClass ?: comments.firstOrNull()?.javaClass ?: likeType
 
             var removedLikes = 0
             for (index in likes.indices.reversed()) {
-                if (isFakeNode(likes[index], TYPE_LIKE, entry)) {
+                if (isFakeNode(likes[index], TYPE_LIKE)) {
                     likes.removeAt(index)
                     removedLikes++
                 }
             }
             var removedComments = 0
             for (index in comments.indices.reversed()) {
-                if (isFakeNode(comments[index], TYPE_COMMENT, entry)) {
+                if (isFakeNode(comments[index], TYPE_COMMENT)) {
                     comments.removeAt(index)
                     removedComments++
                 }
@@ -95,30 +104,29 @@ internal object SnsFakeCodec {
 
             var addedLikes = 0
             val now = (System.currentTimeMillis() / 1000L).toInt()
+            val seenLikes = HashSet(realLikeUsers)
             for (like in entry?.likes ?: emptyList<SnsFakeStore.Like>()) {
-                if (like.wxId.isEmpty() || realLikeUsers.contains(like.wxId)) continue
+                if (like.wxId.isBlank() || !seenLikes.add(like.wxId)) continue
                 val node = newFakeNode(
                         likeType, like.wxId, like.displayName, "", TYPE_LIKE, now,
                         stableNodeId("like:${like.wxId}")
-                )
-                if (node != null) {
-                    likes.add(node)
-                    addedLikes++
-                }
+                ) ?: return Result(source, false)
+                likes.add(node)
+                addedLikes++
             }
             var addedComments = 0
+            val seenComments = HashSet<String>()
             for (comment in entry?.comments ?: emptyList<SnsFakeStore.Comment>()) {
-                if (comment.authorWxId.isEmpty() || comment.content.isEmpty()) continue
+                if (comment.id.isBlank() || comment.authorWxId.isBlank() || comment.content.isBlank() ||
+                        !seenComments.add(comment.id)) continue
                 val seconds = maxOf(1L, minOf(Int.MAX_VALUE.toLong(),
                         comment.createTimeMillis / 1000L)).toInt()
                 val node = newFakeNode(
                         commentType, comment.authorWxId, comment.authorName, comment.content,
                         TYPE_COMMENT, seconds, commentNodeId(comment.id)
-                )
-                if (node != null) {
-                    comments.add(node)
-                    addedComments++
-                }
+                ) ?: return Result(source, false)
+                comments.add(node)
+                addedComments++
             }
             if (!changed && addedLikes == 0 && addedComments == 0) {
                 return Result(source, false, true)
@@ -140,33 +148,24 @@ internal object SnsFakeCodec {
         }
     }
 
-    /** 判断一个节点是不是我们伪造的（按伪造位，或按账本里的 username/commentId）。 */
-    private fun isFakeNode(
-            node: Any?,
-            expectedType: Int,
-            entry: SnsFakeStore.Entry?
-    ): Boolean {
+    /** 按节点类型和保留的伪互动标记识别本地节点。 */
+    private fun isFakeNode(node: Any?, expectedType: Int): Boolean {
         if (node == null) return false
         val id = identity(node)
-        if (id.type != expectedType) return false
-        if ((id.commentId and FAKE_ID_NAMESPACE_MASK) == FAKE_ID_PREFIX) return true
-        if (entry == null) return false
-        if (expectedType == TYPE_LIKE) {
-            for (item in entry.likes) {
-                if (item.wxId == id.username &&
-                        stableNodeId("like:${item.wxId}") == id.commentId) {
-                    return true
-                }
-            }
-        } else {
-            for (item in entry.comments) {
-                if (item.authorWxId == id.username &&
-                        commentNodeId(item.id) == id.commentId) {
-                    return true
-                }
-            }
+        return id.type == expectedType &&
+                (id.commentId and FAKE_ID_NAMESPACE_MASK) == FAKE_ID_PREFIX
+    }
+
+    fun username(node: Any): String = toBytes(node)?.let { stringField(it, FIELD_USERNAME) }.orEmpty()
+
+    fun realLikeUsers(loader: ClassLoader?, source: ByteArray?): Set<String> {
+        if (source == null || source.isEmpty()) return emptySet()
+        val snsObject = parseObject(loader, source) ?: return emptySet()
+        val nodes = nodeList(snsObject, "LikeUserList") ?: return emptySet()
+        return nodes.mapNotNullTo(hashSetOf()) { node ->
+            val id = identity(node)
+            id.username.takeIf { it.isNotBlank() && (id.commentId and FAKE_ID_NAMESPACE_MASK) != FAKE_ID_PREFIX }
         }
-        return false
     }
 
     private class Identity {
@@ -206,7 +205,7 @@ internal object SnsFakeCodec {
         }
     }
 
-    private fun parseObject(loader: ClassLoader?, bytes: ByteArray): Any? = try {
+    internal fun parseObject(loader: ClassLoader?, bytes: ByteArray): Any? = try {
         val type = Class.forName(SNS_OBJECT, false, loader)
         val instance = newInstance(type)
         if (instance == null) {
@@ -245,7 +244,8 @@ internal object SnsFakeCodec {
         return null
     }
 
-    private fun toBytes(node: Any): ByteArray? = try {
+    /** 互动节点的原始协议字节。 */
+    internal fun toBytes(node: Any): ByteArray? = try {
         val method = findMethod(node.javaClass, "toByteArray") ?: return null
         method.isAccessible = true
         method.invoke(node) as? ByteArray
@@ -316,6 +316,7 @@ internal object SnsFakeCodec {
                 val length = readVarint(bytes, valuePosition)
                 if (length == Long.MIN_VALUE) return ""
                 val dataStart = valuePosition + varintSize(length)
+                if (length < 0 || length > bytes.size - dataStart) return ""
                 if (field == wantedField) {
                     return String(bytes, dataStart, length.toInt(), UTF_8)
                 }
@@ -389,7 +390,7 @@ internal object SnsFakeCodec {
         return Long.MIN_VALUE
     }
 
-    private fun buildNode(
+    internal fun buildNode(
             wxId: String,
             nickname: String?,
             content: String?,

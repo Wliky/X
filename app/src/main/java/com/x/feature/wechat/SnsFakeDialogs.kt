@@ -1,170 +1,87 @@
 package com.x.feature.wechat
 
 import android.app.Activity
+import com.x.data.XDataStore
+import com.x.host.SelfAccount
 import com.x.ui.SnsFakeOverlay
-import java.util.Collections
 
-/** 伪集赞 / 伪评论的入口：界面交给 Miuix 弹窗，这里只做账本读写与摘要文案。 */
+/** 伪集赞与伪评论的本地账本和弹窗入口。 */
 internal object SnsFakeDialogs {
-
-    /** 一次最多加多少条。 */
-    private const val MAX_COMMENTS_PER_SUBMIT = 20
-
-    /**
-     * 伪集赞弹窗：选人数后「随机生成」，或直接「清空」这条动态的全部伪点赞。
-     * 生成与清空的实际动作由调用方注入，弹窗本身不碰通讯录和 SnsObject。
-     */
     fun showLike(
-            activity: Activity?,
-            snsId: String,
-            defaultCount: Int,
-            onGenerate: SnsFakeOverlay.LikeCallback,
-            onClear: Runnable
+            activity: Activity?, snsId: String, defaultCount: Int, friends: Array<Array<String>>,
+            onGenerate: SnsFakeOverlay.LikeCallback, onClear: Runnable
     ) {
-        if (activity == null || activity.isFinishing) return
+        if (activity == null || activity.isFinishing || activity.isDestroyed) return
+        val account = SelfAccount.wxid(activity)
+        val selection = selection(activity)
         val entry = SnsFakeStore.read(activity, snsId)
+        fun active(): Boolean = SelfAccount.wxid(activity) == account
         SnsFakeOverlay.showLike(
-                activity,
-                existingLikeSummary(entry),
-                entry.likes.isNotEmpty(),
-                defaultCount,
-                onGenerate,
-                SnsFakeOverlay.ClearCallback { onClear.run() }
+                activity = activity,
+                existing = existingLikeSummary(entry),
+                clearable = entry.likes.isNotEmpty(),
+                initialCount = defaultCount,
+                friends = friends,
+                selected = selection.read(account, snsId, true),
+                onSelectionChanged = { active() && selection.write(account, snsId, true, it) },
+                onGenerate = SnsFakeOverlay.LikeCallback { count, selected ->
+                    if (active()) onGenerate.onGenerate(count, selected)
+                },
+                onClear = SnsFakeOverlay.ClearCallback { if (active()) onClear.run() }
         )
     }
 
-    /**
-     * 伪评论弹窗。[friends] 是真好友池，昵称留空的行按池子顺序取名；
-     * [onChanged] 收到的是本次操作的结果文案（新增或清空），由调用方刷新后提示。
-     */
     fun showComment(
-            activity: Activity?,
-            snsId: String,
-            friends: Array<Array<String>>,
-            onChanged: (String) -> Unit
+            activity: Activity?, snsId: String, friends: Array<Array<String>>, onChanged: (String) -> Unit
     ) {
-        if (activity == null || activity.isFinishing) return
+        if (activity == null || activity.isFinishing || activity.isDestroyed) return
+        val account = SelfAccount.wxid(activity)
+        val selection = selection(activity)
         val entry = SnsFakeStore.read(activity, snsId)
+        fun active(): Boolean = SelfAccount.wxid(activity) == account
         SnsFakeOverlay.showComment(
-                activity,
-                existingCommentSummary(entry),
-                entry.comments.isNotEmpty(),
-                SnsFakeOverlay.CommentCallback { namesRaw, contentsRaw ->
-                    val names = splitLines(namesRaw)
-                    val contents = splitLines(contentsRaw)
-                    val now = System.currentTimeMillis()
-                    // 已经伪评论过的昵称不再重复用，剩下的洗牌后按行取名。
-                    val used = HashSet<String>()
-                    for (comment in entry.comments) used.add(comment.authorName)
-                    val pool = ArrayList<Array<String>>()
-                    for (row in friends) {
-                        if (!used.contains(row[1])) pool.add(row)
-                    }
-                    Collections.shuffle(pool)
-                    var poolIndex = 0
-                    var added = 0
-                    var real = 0
-                    var index = 0
-                    while (index < contents.size && added < MAX_COMMENTS_PER_SUBMIT) {
-                        val content = contents[index]
-                        if (content.isNotEmpty()) {
-                            val typed = if (index < names.size) names[index] else ""
-                            val friend = if (typed.isEmpty() && poolIndex < pool.size) {
-                                pool[poolIndex++]
-                            } else {
-                                null
-                            }
-                            // 用户自己填的昵称、或好友池不够用时，都是假人；
-                            // 只有从好友池取名的才算真好友。
-                            val name = when {
-                                friend != null -> friend[1]
-                                typed.isNotEmpty() -> typed
-                                else -> SnsFakePersonas.randomName()
-                            }
-                            val wxId = if (friend != null) friend[0] else SnsFakePersonas.randomWxId()
-                            if (friend != null) real++
-                            entry.comments.add(
-                                    SnsFakeStore.Comment(
-                                            "x_fake_comment_" + now + "_" + index,
-                                            wxId,
-                                            name,
-                                            content,
-                                            now + index
-                                    )
-                            )
-                            added++
-                        }
-                        index++
-                    }
-                    if (added == 0) {
-                        return@CommentCallback false
-                    }
-                    if (!SnsFakeStore.write(activity, snsId, entry)) {
+                activity = activity,
+                existing = existingCommentSummary(entry),
+                clearable = entry.comments.isNotEmpty(),
+                friends = friends,
+                selected = selection.read(account, snsId, false),
+                onSelectionChanged = { active() && selection.write(account, snsId, false, it) },
+                onConfirm = SnsFakeOverlay.CommentCallback { names, contents, selected ->
+                    if (!active()) return@CommentCallback false
+                    val latest = SnsFakeStore.read(activity, snsId)
+                    val generated = SnsFakeComments.generate(friends, latest.comments, names, contents, selected)
+                    if (generated.isEmpty()) return@CommentCallback false
+                    latest.comments.addAll(generated)
+                    if (!SnsFakeStore.write(activity, snsId, latest)) {
                         toast(activity, "保存账本失败，请重试")
                         return@CommentCallback false
                     }
-                    onChanged(
-                            if (added > real) {
-                                "已添加 $added 条伪评论（真好友 $real、假人 ${added - real}）"
-                            } else {
-                                "已添加 $added 条伪评论"
-                            }
-                    )
+                    val real = generated.count { !SnsFakePersonas.isFake(it.authorWxId) }
+                    onChanged(if (generated.size > real) {
+                        "已添加 ${generated.size} 条伪评论（好友 $real、虚构用户 ${generated.size - real}）"
+                    } else "已添加 ${generated.size} 条伪评论")
                     true
                 },
-                SnsFakeOverlay.ClearCallback {
-                    val cleared = entry.comments.size
-                    if (cleared == 0) {
-                        toast(activity, "这条动态没有伪评论")
-                        return@ClearCallback
-                    }
-                    SnsFakeSupport.clearComments(activity, snsId)
+                onClear = SnsFakeOverlay.ClearCallback {
+                    if (active()) SnsFakeSupport.clearComments(activity, snsId)
                 }
         )
     }
 
-    /** 按行拆：昵称第 N 行配评论第 N 行，保留中间空行，只裁掉末尾空行。 */
-    private fun splitLines(raw: String?): List<String> {
-        val lines = ArrayList<String>()
-        if (raw == null) return lines
-        for (line in raw.split(Regex("\r\n|\r|\n"))) {
-            lines.add(line.trim())
-        }
-        while (lines.isNotEmpty() && lines[lines.size - 1].isEmpty()) {
-            lines.removeAt(lines.size - 1)
-        }
-        return lines
+    private fun selection(activity: Activity): SnsFakeSelection = SnsFakeSelection { account ->
+        XDataStore.preferences(activity, "sns_fake_selection:$account")
     }
 
     private fun existingCommentSummary(entry: SnsFakeStore.Entry): String {
         if (entry.comments.isEmpty()) return ""
-        val builder = StringBuilder("已有伪评论 ")
-                .append(entry.comments.size)
-                .append(" 条（点「清空」全删）：")
-        var shown = 0
-        for (comment in entry.comments) {
-            if (shown >= 3) break
-            builder.append('\n').append(comment.authorName).append("：").append(comment.content)
-            shown++
-        }
-        return builder.toString()
+        val preview = entry.comments.take(3).joinToString("\n") { "${it.authorName}：${it.content}" }
+        return "已有伪评论 ${entry.comments.size} 条：\n$preview"
     }
 
     private fun existingLikeSummary(entry: SnsFakeStore.Entry): String {
         if (entry.likes.isEmpty()) return ""
-        val builder = StringBuilder("已有伪点赞 ")
-                .append(entry.likes.size)
-                .append(" 人（点「清空」全删）：")
-        var shown = 0
-        for (like in entry.likes) {
-            builder.append(if (shown == 0) "" else "、").append(like.displayName)
-            shown++
-            if (shown >= 8) {
-                builder.append(" 等")
-                break
-            }
-        }
-        return builder.toString()
+        val preview = entry.likes.take(8).joinToString("、") { it.displayName }
+        return "已有伪点赞 ${entry.likes.size} 人：$preview${if (entry.likes.size > 8) " 等" else ""}"
     }
 
     private fun toast(activity: Activity, text: String) {

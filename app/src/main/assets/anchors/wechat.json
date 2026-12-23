@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "hostId": "wechat",
-  "rulesVersion": 109,
+  "rulesVersion": 115,
   "signature": "",
   "rules": [
     {
@@ -192,6 +192,21 @@
       "name": "聊天页绑定",
       "strings": ["_onBindViewHolder[", "MicroMsg.ChattingDataAdapterV3"],
       "paramCount": 2,
+      "returnType": "void"
+    },
+    {
+      "id": "chat_time_format",
+      "name": "聊天原生时间格式",
+      "classStrings": ["MicroMsg.TimeUtil"],
+      "paramTypes": ["android.content.Context", "long", "boolean", "boolean"],
+      "returnType": "java.lang.CharSequence"
+    },
+    {
+      "id": "chat_time_detail_click",
+      "name": "聊天时间条点击切换",
+      "strings": ["changeShowTimeDetailState: "],
+      "exactStrings": true,
+      "paramTypes": ["android.view.View"],
       "returnType": "void"
     },
     {
@@ -580,6 +595,59 @@
       "strings": ["delete snsId:%s"],
       "exactStrings": true,
       "paramCount": 1,
+      "returnType": "boolean"
+    },
+    {
+      "id": "sns_comment_read",
+      "name": "朋友圈评论读取",
+      "strings": ["getMergeSnsObject", "com.tencent.mm.plugin.sns.model.SnsInfoStorageLogic"],
+      "exactStrings": true,
+      "paramTypes": ["com.tencent.mm.plugin.sns.storage.SnsInfo"],
+      "returnType": "com.tencent.mm.protocal.protobuf.SnsObject"
+    },
+    {
+      "id": "sns_comment_improve_read",
+      "name": "朋友圈信息流评论读取",
+      "strings": ["getSnsObject", "com.tencent.mm.plugin.sns.ui.improve.model.ImproveSnsInfo"],
+      "exactStrings": true,
+      "paramCount": 0,
+      "returnType": "com.tencent.mm.protocal.protobuf.SnsObject"
+    },
+    {
+      "id": "sns_comment_bind",
+      "name": "朋友圈评论列表绑定",
+      "strings": ["snsInfoToSnsStruct", "com.tencent.mm.plugin.sns.data.SnsUtil", "mSnsInfo is null, why?"],
+      "exactStrings": true,
+      "paramCount": 10
+    },
+    {
+      "id": "sns_comment_format",
+      "name": "朋友圈评论格式化",
+      "classStrings": ["com.tencent.mm.plugin.sns.ui.widget.SnsCommentUtil"],
+      "paramCount": 9,
+      "returnType": "java.lang.CharSequence",
+      "methodShape": {
+        "params": {
+          "positional": [
+            {"type": "android.content.Context"},
+            {},
+            {},
+            {"type": "int"},
+            {"type": "java.lang.String"},
+            {"type": "int"},
+            {"type": "boolean"},
+            {"type": "boolean"},
+            {"type": "com.tencent.mm.plugin.sns.storage.SnsInfo"}
+          ]
+        }
+      }
+    },
+    {
+      "id": "sns_comment_delete",
+      "name": "朋友圈评论删除",
+      "strings": ["deleteComment", "com.tencent.mm.plugin.sns.storage.SnsCommentStorage"],
+      "exactStrings": true,
+      "paramTypes": ["long", "long", "int"],
       "returnType": "boolean"
     },
     {
@@ -1164,6 +1232,144 @@
       "methodShape": {"declaredClass": "com.tencent.mm.pluginsdk.model.app.k0"},
       "paramTypes": ["com.tencent.mm.opensdk.modelmsg.WXMediaMessage", "java.lang.String", "java.lang.String", "java.lang.String", "int", "java.lang.String"],
       "returnType": "int"
+    },
+
+    {
+      "id": "sns_forward_done",
+      "name": "朋友圈原生转发完成",
+      "kind": "method",
+      "methodShape": {"declaredClass": "com.tencent.mm.ui.transmit.MsgRetransmitUI"},
+      "strings": ["sendResult", "SendMsgUsernames"],
+      "exactStrings": true,
+      "paramTypes": ["java.lang.String"],
+      "returnType": "void"
+    },
+
+    {
+      "id": "sns_core_down_manager",
+      "name": "朋友圈下载管理器",
+      "kind": "method",
+      "strings": ["getSnsDownManager", "com.tencent.mm.plugin.sns.model.SnsCore"],
+      "paramCount": 0
+    },
+
+    {
+      "id": "sns_core_video_service",
+      "name": "朋友圈视频服务",
+      "kind": "method",
+      "strings": ["getSnsVideoService", "com.tencent.mm.plugin.sns.model.SnsCore"],
+      "paramCount": 0
+    },
+
+    {
+      "id": "sns_core_acc_path",
+      "name": "朋友圈账号目录",
+      "kind": "method",
+      "strings": ["getAccSnsPath", "com.tencent.mm.plugin.sns.model.SnsCore"],
+      "paramCount": 0,
+      "returnType": "java.lang.String"
+    },
+
+    {
+      "id": "sns_image_download",
+      "name": "朋友圈图片下载",
+      "kind": "method",
+      "strings": ["addDownLoadSns", "com.tencent.mm.plugin.sns.model.DownloadManager"],
+      "paramCount": 4,
+      "returnType": "boolean"
+    },
+
+    {
+      "id": "sns_video_download",
+      "name": "朋友圈视频下载",
+      "kind": "method",
+      "strings": ["addSnsVideoTask", "com.tencent.mm.plugin.sns.model.SnsVideoService"],
+      "paramCount": 7,
+      "returnType": "boolean"
+    },
+
+    {
+      "id": "sns_video_cdn_media_id",
+      "name": "朋友圈视频媒体标识",
+      "kind": "method",
+      "strings": ["genCdnMediaId"],
+      "paramCount": 2,
+      "returnType": "java.lang.String"
+    },
+
+    {
+      "id": "sns_video_full_path",
+      "name": "朋友圈视频完整路径",
+      "kind": "method",
+      "strings": ["getSnsVideoFullPath"],
+      "paramCount": 2,
+      "returnType": "java.lang.String"
+    },
+
+    {
+      "id": "sns_video_finished_path",
+      "name": "朋友圈视频下载完成路径",
+      "kind": "method",
+      "strings": ["isDownloadFinish", "it don't download video"],
+      "paramCount": 2,
+      "returnType": "java.lang.String"
+    },
+
+    {
+      "id": "sns_video_path",
+      "name": "朋友圈视频缓存路径",
+      "kind": "method",
+      "strings": ["getSnsVideoPath"],
+      "paramCount": 1,
+      "returnType": "java.lang.String"
+    },
+
+    {
+      "id": "sns_video_thumb_path",
+      "name": "朋友圈视频封面路径",
+      "kind": "method",
+      "strings": ["getSnsVideoThumbImagePath"],
+      "paramCount": 1,
+      "returnType": "java.lang.String"
+    },
+
+    {
+      "id": "sns_media_file_path",
+      "name": "朋友圈媒体文件路径",
+      "kind": "method",
+      "strings": ["getMediaFilePath", "com.tencent.mm.plugin.sns.model.SnsPathHelper"],
+      "paramCount": 2,
+      "returnType": "java.lang.String"
+    },
+
+    {
+      "id": "sns_big_name",
+      "name": "朋友圈媒体文件名",
+      "kind": "method",
+      "strings": ["getSnsBigName"],
+      "exactStrings": true,
+      "paramCount": 1,
+      "returnType": "java.lang.String"
+    },
+
+    {
+      "id": "sns_string_id",
+      "name": "朋友圈字符串动态 ID",
+      "kind": "method",
+      "strings": ["getSnsStringId"],
+      "exactStrings": true,
+      "paramCount": 1,
+      "returnType": "java.lang.String"
+    },
+
+    {
+      "id": "group_nickname_bind",
+      "name": "群聊昵称绑定",
+      "kind": "method",
+      "strings": ["fillingUsername:need getKfInfo"],
+      "exactStrings": true,
+      "paramCount": 4,
+      "returnType": "void"
     }
   ]
 }

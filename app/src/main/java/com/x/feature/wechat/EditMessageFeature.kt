@@ -28,6 +28,7 @@ class EditMessageFeature : Feature {
     private val binding = ChatMenuHost.binding
     private val lastTarget = MenuSnapshot<Target>()
     private val recovery = EditMessageRecovery(XDataStore.editBackups)
+    private val timeSurface = MessageTimeSurface(binding)
 
     /** 主线程 handler：刷新与补通知复用同一个，不重复 new。 */
     private val mainHandler: Handler by lazy { Handler(Looper.getMainLooper()) }
@@ -84,15 +85,28 @@ class EditMessageFeature : Feature {
                     target != null
                 }
         ))
+        timeSurface.install(context, XConfig.KEY_EDIT_MESSAGE, spec.defaultEnabled)
         hostApi = api
         installed = this
         context.hooks.onRollback {
             lastTarget.capture(null)
+            timeSurface.dispose()
             hostApi = null
             if (installed === this) installed = null
         }
         XLog.i(TAG, "修改聊天记录已接入共享菜单")
     }
+
+    override fun onConfigChanged(featureId: String, enabled: Boolean) {
+        if (featureId == spec.id) timeSurface.refresh()
+    }
+
+    override fun onAppearanceChanged(featureId: String) {
+        if (featureId == spec.id) timeSurface.refresh()
+    }
+
+    /** 设置页恢复全部消息时间显示。 */
+    fun restoreTimeOverrides(): Int = timeSurface.restoreAll()
 
     /** 设置页按完整备份身份恢复原文。 */
     internal fun restoreContent(key: String): EditRestoreResult {

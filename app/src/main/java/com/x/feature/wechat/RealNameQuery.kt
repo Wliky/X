@@ -10,6 +10,7 @@ import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 import java.util.Collections
 import java.util.WeakHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 /** 实名查询：借微信转账前查询场景换取实名，场景来自锚点 before_transfer_scene。 */
 class RealNameQuery(
@@ -17,8 +18,13 @@ class RealNameQuery(
         private val tag: String
 ) {
 
+    private class PendingEntry(val generation: Long, val onResult: (String?) -> Unit)
+
     /** 场景实例到回调；响应里没解析到姓名时以 null 回调，调用方据此提示失败。 */
-    private val pending = Collections.synchronizedMap(WeakHashMap<Any, (String?) -> Unit>())
+    private val pending = Collections.synchronizedMap(WeakHashMap<Any, PendingEntry>())
+
+    /** 代次：清理挂起查询后，旧响应一律丢弃。 */
+    private val generation = AtomicLong()
 
     @Volatile
     private var constructor: Constructor<*>? = null
@@ -46,27 +52,28 @@ class RealNameQuery(
             XLog.w(tag, "实名查询场景缺少响应回调：${scene.name}")
             return false
         }
-        context.hooks.hook(
+        val handle = context.hooks.optionalHook(
                 callback,
                 XposedInterface.Hooker { chain ->
                     val result = chain.proceed()
                     val target = chain.getThisObject()
                     val listener = if (target == null) null else pending.remove(target)
-                    if (target != null && listener != null) {
+                    if (target != null && listener != null && listener.generation == generation.get()) {
                         val name = RealNameTailLogic.acceptable(parse(target))
                         if (name.isEmpty()) {
                             XLog.w(tag, "实名响应里没有可用姓名，按未查到处理")
-                            listener(null)
+                            listener.onResult(null)
                         } else {
                             XLog.i(tag, "实名响应已解析，姓名长度=${name.length}")
                             XLog.sample(tag) { "实名响应：$name" }
-                            listener(name)
+                            listener.onResult(name)
                         }
                     }
                     result
                 },
                 "x.real_name.query.response"
         )
+        if (handle == null) return false
         constructor = ctor
         installed = true
         XLog.i(
@@ -86,7 +93,7 @@ class RealNameQuery(
             XLog.w(tag, "实名查询场景创建失败：${XLog.errorType(t)}")
             return false
         }
-        pending[scene] = onResult
+        pending[scene] = PendingEntry(generation.get(), onResult)
         if (WeChatNetQueue.send(scene)) {
             XLog.i(tag, "已发起实名查询：$wxid")
             return true
@@ -94,6 +101,12 @@ class RealNameQuery(
         pending.remove(scene)
         XLog.w(tag, "网络队列未就绪，暂不能主动查询")
         return false
+    }
+
+    /** 作废全部挂起查询：旧响应不再回调。 */
+    fun cancelAll() {
+        generation.incrementAndGet()
+        pending.clear()
     }
 
     /** 从响应里取姓名：先按已知字段，再按形状兜底。 */

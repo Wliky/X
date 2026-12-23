@@ -16,7 +16,16 @@ internal object PaymentPolicy {
                     enabled: Boolean, allowed: Boolean): Boolean =
             owner.isNotBlank() && owner == currentOwner && taskEpoch == currentEpoch && enabled && allowed
 
-    fun incomingCard(type: Int, isSend: Int): Boolean = isSend == 0 && type and 0xFFFF == 49
+    fun incomingCard(type: Int, isSend: Int): Boolean = acceptsCard(type, isSend, PaymentKind.TRANSFER)
+
+    fun allowsDirection(kind: PaymentKind, isSend: Int, grabSelf: Boolean = false): Boolean =
+            isSend == 0 || (kind == PaymentKind.RED_PACKET && isSend == 1 && grabSelf)
+
+    fun acceptsCard(type: Int, isSend: Int, kind: PaymentKind, grabSelf: Boolean = false): Boolean =
+            type and 0xFFFF == 49 && allowsDirection(kind, isSend, grabSelf)
+
+    fun grabSelf(config: ConfigSource): Boolean = config.getBoolean(
+            XSettings.KEY_RED_PACKET_GRAB_SELF, XSettings.DEFAULT_RED_PACKET_GRAB_SELF)
 
     fun tokens(value: String): Set<String> = value.split('|', ',', '，', '\n', '\r')
             .map(String::trim).filter(String::isNotEmpty).toSet()
@@ -32,9 +41,10 @@ internal object PaymentPolicy {
         }
     }
 
-    fun allows(config: ConfigSource, kind: PaymentKind, talker: String, sender: String): Boolean = allows(
-            config.getString(kind.mode, "0"), config.getString(kind.whitelist, ""),
-            config.getString(kind.blacklist, ""), talker, sender)
+    fun allows(config: ConfigSource, kind: PaymentKind, talker: String, sender: String, isSend: Int = 0): Boolean =
+            allowsDirection(kind, isSend, grabSelf(config)) && allows(
+                    config.getString(kind.mode, "0"), config.getString(kind.whitelist, ""),
+                    config.getString(kind.blacklist, ""), talker, sender)
 
     fun delay(value: String): Long = value.trim().toLongOrNull()
             ?.coerceIn(0L, XSettings.MAX_PAYMENT_DELAY_MS.toLong()) ?: 0L

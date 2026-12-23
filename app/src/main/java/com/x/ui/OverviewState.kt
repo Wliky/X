@@ -74,22 +74,22 @@ internal fun hostOverview(
         !known -> {
             tone = OverviewTone.IDLE
             baseTitle = "正在检查"
-            baseSummary = "正在读取宿主版本，检查结束后会显示真实状态"
+            baseSummary = "正在读取宿主版本"
         }
         compatibility == null || !compatibility.allowsHostInternals() -> {
             tone = OverviewTone.BLOCKED
             baseTitle = "版本阻断"
-            baseSummary = "这个宿主版本没有适配规则，功能已暂停，等模块更新"
+            baseSummary = "版本未适配，功能已暂停"
         }
         adaptationDiagnostic?.issues?.any { it.id == "initialization" } == true -> {
             tone = OverviewTone.BLOCKED
             baseTitle = "适配中断"
-            baseSummary = "解析在启动阶段中断，去启动诊断看中断在哪一步"
+            baseSummary = "启动解析中断，请查看诊断"
         }
         snapshot == null -> {
             tone = OverviewTone.IDLE
             baseTitle = "正在检查"
-            baseSummary = "本轮接口和功能安装检查还没结束，完成后才给结论"
+            baseSummary = "正在检查接口与功能安装"
         }
         unavailable.isNotEmpty() -> {
             tone = OverviewTone.ATTENTION
@@ -108,7 +108,7 @@ internal fun hostOverview(
     val summary = when {
         !restartApplies -> baseSummary
         pendingRestart.suggestedOnly -> "重新打开宿主后适配结果会更完整"
-        else -> "重新打开宿主后生效，这次启动仍是旧设置"
+        else -> "重启宿主后生效"
     }
     return HostOverview(
             host = if (known) "${version.hostLabel} ${version.displayName()}" else "宿主信息未就绪",

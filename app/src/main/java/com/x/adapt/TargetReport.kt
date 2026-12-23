@@ -128,11 +128,11 @@ class TargetReport {
     fun displayOf(id: String): String =
             entries.firstOrNull { it.id == id }?.display() ?: id
 
-    /** 页面统计只显示命中与缺失，内部状态只留在解析日志里。 */
+    /** 页面统计把派生结果计入自动适配，只显示自动、命中与缺失。 */
     fun summary(): String {
         val missing = entries.count { it.status != TargetStatus.RESOLVED }
-        return "自动 ${count(ResolutionSource.AUTO)}" +
-                " / 推导 ${count(ResolutionSource.DERIVED)}" +
+        val auto = count(ResolutionSource.AUTO) + count(ResolutionSource.DERIVED)
+        return "自动 $auto" +
                 " / 命中 ${count(TargetStatus.RESOLVED)}" +
                 " / 缺失 $missing"
     }

@@ -26,7 +26,7 @@ private fun parseRouteKey(value: String): AiModelRoute? {
 private fun modelStatus(model: AiModel): String {
     val verified = model.verifiedCapabilities
     fun names(values: Set<AiCapability>) = values.sortedBy { it.ordinal }.joinToString("、") { it.title }
-    return if (verified.isEmpty()) "能力以实际请求为准 · 尚未测试" else "已测试 ${names(verified)} · 其它能力以实际请求为准"
+    return if (verified.isEmpty()) "能力以实际请求为准 · 尚未测试" else "已测试 ${names(verified)}"
 }
 
 @Composable
@@ -99,7 +99,7 @@ internal fun AiConfigScreen(
     XPage(scrollBehavior, topInset = topInset, contentBottomPadding = contentBottomPadding,
             bottomBar = { XBottomBar("保存设置", enabled = !busy, onPrimary = ::save) }) {
         group(title = "当前服务") {
-            XArrowRow("默认服务", summary = "保存后切换服务，切换时保留各服务的模型选择", icon = XIcons.Settings,
+            XArrowRow("默认服务", summary = "保存后切换默认服务", icon = XIcons.Settings,
                     value = active?.name ?: "尚未添加",
                     enabled = !busy && profiles.isNotEmpty(), onClick = {
                 dialogs.choose("默认服务",
@@ -128,7 +128,7 @@ internal fun AiConfigScreen(
         group(title = "服务列表") {
             selections().forEach { profile ->
                 XArrowRow(profile.name, icon = XIcons.Settings,
-                        summary = "${profile.models.size} 个模型 · 当前模型 ${profile.defaultModelId.ifBlank { "尚未选择" }}",
+                        summary = "${profile.models.size} 个模型",
                         value = if (profile.id == active?.id) "默认" else null,
                         enabled = !busy) { onOpenService(profile.id) }
             }
@@ -170,9 +170,9 @@ internal fun AiConfigScreen(
                     AiCapability.VIDEO_GENERATION -> XIcons.Video
                 },
                         summary = when {
-                            route != null && label == null -> "原模型已停用或不存在，点此重新选择或清除"
+                            route != null && label == null -> "原模型不可用，点此重选或清除"
                             route != null -> "已单独指定，优先于默认模型"
-                            media -> "按服务实际支持的模型指定，未配置时不调用"
+                            media -> "未配置时不调用"
                             else -> "未单独指定时使用默认模型"
                         },
                         value = label ?: if (route != null) "需重新选择" else if (media) "未启用" else fallback?.let { "默认 · ${it.displayName}" } ?: "尚未配置",

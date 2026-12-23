@@ -7,6 +7,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.text.input.KeyboardType
+import com.x.config.XConfig
 import com.x.config.XSettings
 import com.x.feature.wechat.WeChatFeatures
 import com.x.ui.components.XDropdownRow
@@ -76,26 +77,26 @@ internal fun AntiRevokeDetailScreen(
             onUpdateText(XSettings.KEY_ANTI_REVOKE_TIME_FORMAT, timeFormat)
         }
     }) {
-        unavailableNotice(feature, "当前宿主版本里没有找到拦截撤回所需的接口。")
+        unavailableNotice(feature, "未找到拦截撤回接口。")
         group(title = "开关") {
             XSwitchRow(
                     title = "防撤回",
                     icon = feature.listIcon(),
-                    summary = "撤回的消息不删除，包括自己发的；关闭后恢复宿主原样",
+                    summary = "撤回的消息不删除，包括自己发的",
                     checked = antiRevoke,
                     enabled = available,
                     onCheckedChange = { antiRevoke = it }
             )
+        }
+        group(title = "提示内容") {
             XSwitchRow(
                     title = "对方撤回提示",
                     icon = XIcons.Messages,
-                    summary = "只控制提示；关掉后消息仍保留，只是不插提示",
+                    summary = "只控制提示，消息仍保留",
                     checked = noticeEnabled,
                     enabled = available && antiRevoke,
                     onCheckedChange = { noticeEnabled = it }
             )
-        }
-        group(title = "提示内容") {
             if (hasSelfRecallOptions) {
                 val selfRecallMode = when {
                     !selfCustomNotice -> 0
@@ -211,10 +212,10 @@ internal fun MessageTimeDetailScreen(
     }
 
     FeatureSettingsPage(scrollBehavior, topInset, contentBottomPadding, onBack, canSave = !enabled || layoutValid, save = ::save) {
-        unavailableNotice(feature, "当前宿主版本里没有找到消息时间的插入位置。")
+        unavailableNotice(feature, "未找到消息时间插入位置。")
         group(title = "开关") {
             XSwitchRow(
-                    title = "消息时间",
+                    title = feature.title,
                     icon = feature.listIcon(),
                     summary = "跟随头像显示，保留原生时间",
                     checked = enabled,
@@ -301,6 +302,44 @@ internal fun MessageTimeDetailScreen(
 }
 
 @Composable
+internal fun EditMessageDetailScreen(
+        chat: ChatUi,
+        feature: FeatureUi,
+        onToggleFeature: (String, Boolean) -> Unit,
+        onUpdateFlag: (String, Boolean) -> Unit,
+        scrollBehavior: ScrollBehavior,
+        topInset: Dp,
+        contentBottomPadding: Dp
+) {
+    val available = feature.switchEnabled
+    val master = feature.enabled
+    XPage(scrollBehavior, topInset = topInset, contentBottomPadding = contentBottomPadding) {
+        unavailableNotice(feature, "未找到消息修改接口。")
+        group(title = "开关") {
+            XSwitchRow(
+                    title = "修改消息",
+                    summary = feature.listSummary(),
+                    icon = feature.listIcon(),
+                    checked = master,
+                    enabled = available,
+                    onCheckedChange = { onToggleFeature(feature.id, it) }
+            )
+        }
+        group(title = "时间显示") {
+            XSwitchRow(
+                    title = "修改原生时间",
+                    summary = "长按改原生时间显示，可还原",
+                    icon = XIcons.Clock,
+                    checked = chat.editMessageTimeEnabled,
+                    enabled = available && master,
+                    onCheckedChange = { onUpdateFlag(XConfig.KEY_EDIT_MESSAGE_TIME, it) }
+            )
+        }
+        featureFooter(feature)
+    }
+}
+
+@Composable
 internal fun RepeatMessageDetailScreen(
         chat: ChatUi,
         feature: FeatureUi,
@@ -312,7 +351,7 @@ internal fun RepeatMessageDetailScreen(
 ) {
     val enabled = feature.switchEnabled && feature.enabled
     XPage(scrollBehavior, topInset = topInset, contentBottomPadding = contentBottomPadding) {
-        unavailableNotice(feature, "当前微信版本未找到聊天消息或长按菜单入口。")
+        unavailableNotice(feature, "未找到聊天消息或长按菜单。")
         group(title = "开关") {
             XSwitchRow(feature.title, "开启后，长按消息可选择「复读」", feature.listIcon(),
                     feature.enabled, feature.switchEnabled) { onToggleFeature(feature.id, it) }
@@ -320,7 +359,7 @@ internal fun RepeatMessageDetailScreen(
         group(title = "滑动手势") {
             XSwitchRow("左滑引用", "向左滑动消息，松手后在输入框引用", XIcons.Messages,
                     chat.swipeQuote, enabled) { onUpdateFlag(XSettings.KEY_SWIPE_QUOTE, it) }
-            XSwitchRow("右滑复读", "向右滑动消息，松手后直接发送到当前会话", XIcons.Repeat,
+            XSwitchRow("右滑复读", "右滑消息直接发送到当前会话", XIcons.Repeat,
                     chat.swipeRepeat, enabled) { onUpdateFlag(XSettings.KEY_SWIPE_REPEAT, it) }
         }
         featureFooter(feature)
@@ -340,11 +379,11 @@ internal fun VoiceForwardDetailScreen(
     val available = feature.switchEnabled
     val master = feature.enabled
     XPage(scrollBehavior, topInset = topInset, contentBottomPadding = contentBottomPadding) {
-        unavailableNotice(feature, "当前宿主版本里没有找到语音长按菜单。")
+        unavailableNotice(feature, "未找到语音长按菜单。")
         group(title = "开关") {
             XSwitchRow(
                     title = feature.title,
-                    summary = "关闭后聊天和收藏里的语音转发、保存菜单都不再出现",
+                    summary = "聊天与收藏语音的转发保存入口",
                     icon = feature.listIcon(),
                     checked = master,
                     enabled = available,
@@ -365,7 +404,7 @@ internal fun VoiceForwardDetailScreen(
             XSwitchRow(
                     title = "聊天语音保存",
                     icon = XIcons.Download,
-                    summary = "长按聊天语音显示「保存」，转成 MP3 保存",
+                    summary = "长按聊天语音保存为 MP3",
                     checked = chat.chatVoiceSaveEnabled,
                     enabled = available && master,
                     onCheckedChange = {
@@ -377,7 +416,7 @@ internal fun VoiceForwardDetailScreen(
             XSwitchRow(
                     title = "收藏语音转发",
                     icon = XIcons.Forward,
-                    summary = "长按收藏语音后选好友发送，使用微信原生选人页",
+                    summary = "长按收藏语音选好友转发",
                     checked = chat.favoriteVoiceForwardEnabled,
                     enabled = available && master,
                     onCheckedChange = {
@@ -387,7 +426,7 @@ internal fun VoiceForwardDetailScreen(
             XSwitchRow(
                     title = "收藏语音保存",
                     icon = XIcons.Download,
-                    summary = "长按收藏语音显示「保存」，转成 MP3 保存",
+                    summary = "长按收藏语音保存为 MP3",
                     checked = chat.favoriteVoiceSaveEnabled,
                     enabled = available && master,
                     onCheckedChange = {
@@ -442,7 +481,7 @@ internal fun FakeVoiceDurationDetailScreen(
     }
 
     FeatureSettingsPage(scrollBehavior, topInset, contentBottomPadding, onBack, canSave = durationValid, save = ::save) {
-        unavailableNotice(feature, "当前宿主版本里没有找到录音时长的设置位置。")
+        unavailableNotice(feature, "未找到录音时长设置位置。")
         group(title = "开关") {
             XSwitchRow(
                     title = "伪造语音时长",
@@ -452,11 +491,13 @@ internal fun FakeVoiceDurationDetailScreen(
                     enabled = available,
                     onCheckedChange = { enabled = it }
             )
+        }
+        group(title = "生效范围") {
             XSwitchRow(
                     title = "复读和转发使用此时长",
                     icon = XIcons.Forward,
                     summary = if (enabled) {
-                        "复读和转发也显示为设置时长，音频不变"
+                        "复读和转发同样显示该时长"
                     } else {
                         "先打开上方「伪造语音时长」开关"
                     },
@@ -475,12 +516,13 @@ internal fun FakeVoiceDurationDetailScreen(
                     supportingText = { value ->
                         when {
                             value.isBlank() -> "默认：${millisecondsHint(XSettings.DEFAULT_FAKE_VOICE_DURATION_MS.toString())}"
-                            !durationValid -> "请输入 1000～60000 毫秒（1～60 秒）"
+                            !durationValid -> "请输入 1～60 秒"
                             else -> millisecondsHint(value)
                         }
                     },
                     value = duration,
                     placeholder = XSettings.DEFAULT_FAKE_VOICE_DURATION_MS.toString(),
+                    enabled = available && enabled,
                     onValueChange = { duration = it }
             )
         }
@@ -521,7 +563,7 @@ internal fun AutoOriginalImageDetailScreen(
     }
 
     FeatureSettingsPage(scrollBehavior, topInset, contentBottomPadding, onBack, save = ::save) {
-        unavailableNotice(feature, "当前宿主版本里没有找到相册发送页或聊天大图页。")
+        unavailableNotice(feature, "未找到相册或大图页面入口。")
         group(title = "开关") {
             XSwitchRow(
                     title = "自动原图",
@@ -531,6 +573,8 @@ internal fun AutoOriginalImageDetailScreen(
                     enabled = available,
                     onCheckedChange = { enabled = it }
             )
+        }
+        group(title = "发送") {
             XSwitchRow(
                     title = "发送时自动勾选原图",
                     icon = XIcons.Send,
@@ -547,6 +591,8 @@ internal fun AutoOriginalImageDetailScreen(
                     enabled = available && enabled,
                     onCheckedChange = { live = it }
             )
+        }
+        group(title = "查看") {
             XSwitchRow(
                     title = "查看大图时自动查看原图",
                     icon = XIcons.Show,

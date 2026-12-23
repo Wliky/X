@@ -81,6 +81,8 @@ object WeChatFeatures {
             summary = "显示脱敏实名，点击可重查",
             defaultEnabled = false,
             requiredTargets = listOf("profile_contact_init", "profile_contact_click"),
+            optionalTargets = listOf("group_nickname_bind", "ai_message_insert", "message_identity",
+                    "before_transfer_scene", "net_scene_queue"),
             hostId = HOST_ID,
             group = "OTHER",
             configKey = "feature_real_name_tail_enabled"
@@ -188,17 +190,18 @@ object WeChatFeatures {
             configKey = "feature_fake_voice_duration_enabled"
     )
 
-    /** 修改聊天记录。 */
+    /** 修改消息时间。 */
     val EDIT_MESSAGE = FeatureSpec(
             id = "edit_message",
-            label = "修改聊天记录",
-            summary = "长按修改聊天记录，可还原",
+            label = "修改消息时间",
+            summary = "长按改文字、引用、转账信息，可还原",
             defaultEnabled = false,
             requiredTargets = listOf("chat_bind", "message_menu_create", "message_menu_click",
                     "message_identity", "message_change_notify"),
+            optionalTargets = listOf("chat_time_format"),
             hostId = HOST_ID,
             group = "CHAT",
-            configKey = "feature_edit_message_enabled"
+            configKey = XConfig.KEY_EDIT_MESSAGE
     )
 
     /** 解除通话限制。 */
@@ -336,9 +339,11 @@ object WeChatFeatures {
     val SNS_ANTI_RECALL = FeatureSpec(
             id = "sns_anti_recall",
             label = "朋友圈防删除",
-            summary = "在本机保留新删除的朋友圈动态",
+            summary = "在本机保留被删动态与评论",
             defaultEnabled = false,
             requiredTargets = listOf("sns_delete"),
+            optionalTargets = listOf("sns_comment_read", "sns_comment_improve_read",
+                    "sns_comment_bind", "sns_comment_format", "sns_comment_delete"),
             hostId = HOST_ID,
             group = "MOMENTS",
             configKey = "feature_sns_anti_recall_enabled"
@@ -351,6 +356,7 @@ object WeChatFeatures {
             summary = "在本机动态添加虚构点赞",
             defaultEnabled = false,
             requiredTargets = listOf("sns_menu_create", "sns_delete"),
+            optionalTargets = listOf("message_identity", "ai_contact_exclusions", "ai_contact_invisible", "display_name"),
             hostId = HOST_ID,
             group = "MOMENTS",
             configKey = "feature_fake_sns_like_enabled"
@@ -363,9 +369,29 @@ object WeChatFeatures {
             summary = "在本机动态添加虚构评论",
             defaultEnabled = false,
             requiredTargets = listOf("sns_menu_create", "sns_delete"),
+            optionalTargets = listOf("message_identity", "ai_contact_exclusions", "ai_contact_invisible", "display_name"),
             hostId = HOST_ID,
             group = "MOMENTS",
             configKey = "feature_fake_sns_comment_enabled"
+    )
+
+    /** 转发朋友圈。 */
+    val FAKE_SNS_FORWARD = FeatureSpec(
+            id = "fake_sns_forward",
+            label = "转发朋友圈",
+            summary = "长按动态预填编辑页或转发到聊天",
+            defaultEnabled = false,
+            requiredTargets = listOf("sns_menu_create", "sns_delete"),
+            optionalTargets = listOf(
+                    "sns_core_down_manager", "sns_core_video_service", "sns_core_acc_path",
+                    "sns_image_download", "sns_video_download", "sns_video_cdn_media_id",
+                    "sns_video_full_path", "sns_video_finished_path", "sns_video_path",
+                    "sns_video_thumb_path", "sns_media_file_path",
+                    "sns_big_name", "sns_string_id", "sns_forward_done"
+            ),
+            hostId = HOST_ID,
+            group = "MOMENTS",
+            configKey = XConfig.KEY_FAKE_SNS_FORWARD
     )
 
     /** 平板模式。 */
@@ -597,7 +623,7 @@ object WeChatFeatures {
             MINI_PROGRAM_EMBEDDED_ADS, ARTICLE_ADS, OFFICIAL_FEED_ADS,
             MOMENTS_BOTTOM_DETAIL,
             SNS_ANTI_RECALL,
-            FAKE_SNS_LIKE, FAKE_SNS_COMMENT,
+            FAKE_SNS_LIKE, FAKE_SNS_COMMENT, FAKE_SNS_FORWARD,
             TABLET_MODE, EXT_LOGIN, FAKE_LOCATION, GAME_EMOJI,
             WECHAT_STEP,
             FAKE_BALANCE, RED_PACKET_DETAILS, AUTO_RED_PACKET, AUTO_RECEIVE_TRANSFER,

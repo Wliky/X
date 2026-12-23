@@ -14,9 +14,9 @@ class FeatureRegistryTest {
 
     @Test
     fun `每个宿主的清单数量固定`() {
-        assertEquals(47, WeChatFeatures.all.size)
+        assertEquals(48, WeChatFeatures.all.size)
         assertEquals(6, FeatureRegistry.of(FeatureRegistry.QQ).size)
-        assertEquals(53, FeatureRegistry.all.size)
+        assertEquals(54, FeatureRegistry.all.size)
     }
 
     @Test
@@ -68,6 +68,42 @@ class FeatureRegistryTest {
         assertNotNull(FeatureRegistry.find("message_time"))
         assertEquals("消息时间", FeatureRegistry.find("message_time")?.label)
         assertNull(FeatureRegistry.find("missing"))
+    }
+
+    @Test
+    fun `朋友圈转发只声明原生转发所需的素材与流程能力`() {
+        val forward = WeChatFeatures.FAKE_SNS_FORWARD
+        assertEquals("转发朋友圈", forward.label)
+        assertTrue(forward.optionalTargets.containsAll(listOf(
+                "sns_core_down_manager", "sns_core_video_service", "sns_core_acc_path",
+                "sns_image_download", "sns_video_download", "sns_video_cdn_media_id",
+                "sns_video_full_path", "sns_video_finished_path", "sns_video_path",
+                "sns_video_thumb_path", "sns_media_file_path", "sns_big_name", "sns_string_id", "sns_forward_done"
+        )))
+        assertTrue(forward.optionalTargets.none { it in setOf(
+                "ai_text_scene", "net_scene_queue", "scheduled_send_image", "scheduled_send_video",
+                "message_identity", "display_name", "ai_contact_exclusions", "ai_contact_invisible"
+        ) })
+        assertEquals(listOf("sns_menu_create", "sns_delete"), forward.requiredTargets)
+    }
+
+    @Test
+    fun `伪互动通讯录沿用共享读取能力且不阻断随机模式`() {
+        for (feature in listOf(WeChatFeatures.FAKE_SNS_LIKE, WeChatFeatures.FAKE_SNS_COMMENT)) {
+            assertEquals(listOf("sns_menu_create", "sns_delete"), feature.requiredTargets)
+            assertEquals(setOf("message_identity", "ai_contact_exclusions", "ai_contact_invisible", "display_name"),
+                    feature.optionalTargets.toSet())
+        }
+    }
+
+    @Test
+    fun `评论防删除声明独立展示与删除目标且不阻断动态防删除`() {
+        val retention = WeChatFeatures.SNS_ANTI_RECALL
+        assertEquals(listOf("sns_delete"), retention.requiredTargets)
+        assertTrue(retention.optionalTargets.containsAll(listOf(
+                "sns_comment_read", "sns_comment_bind", "sns_comment_format", "sns_comment_delete"
+        )))
+        assertFalse(retention.optionalTargets.contains("sns_menu_create"))
     }
 
     @Test

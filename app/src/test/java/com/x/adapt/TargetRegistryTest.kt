@@ -107,7 +107,7 @@ class TargetRegistryTest {
         val entry = report.entries().single()
         assertEquals("缺失", entry.result())
         assertTrue(entry.detail().startsWith("未命中"))
-        assertEquals("自动 0 / 推导 0 / 命中 0 / 缺失 1", report.summary())
+        assertEquals("自动 0 / 命中 0 / 缺失 1", report.summary())
     }
 
     @Test

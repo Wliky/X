@@ -21,6 +21,7 @@ internal fun FeatureUi.listIcon(): ImageVector = when (id) {
     "sns_anti_recall" -> XIcons.Shield
     "fake_sns_like" -> XIcons.Heart
     "fake_sns_comment" -> XIcons.Messages
+    "fake_sns_forward" -> XIcons.Forward
     "mini_program_splash_ads", "qq_splash_ad" -> XIcons.Clear
     "mini_program_video_ads" -> XIcons.Video
     "mini_program_embedded_ads" -> XIcons.GridView

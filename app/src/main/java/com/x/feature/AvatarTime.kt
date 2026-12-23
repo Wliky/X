@@ -7,6 +7,7 @@ import android.graphics.ColorFilter
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.drawable.Drawable
+import android.graphics.text.LineBreaker
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
@@ -208,7 +209,7 @@ internal class AvatarTime private constructor(private val root: ViewGroup) : Vie
         val lines = StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
                 .setIncludePad(false)
                 .setAlignment(Layout.Alignment.ALIGN_CENTER)
-                .setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE)
+                .setBreakStrategy(LineBreaker.BREAK_STRATEGY_SIMPLE)
                 .build()
         first = lines.height
         last = 0

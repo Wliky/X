@@ -19,13 +19,15 @@ import top.yukonga.miuix.kmp.basic.ScrollBehavior
 @Composable
 internal fun PaymentFeatureDetailScreen(tools: ToolsUi, feature: FeatureUi,
         onToggleFeature: (String, Boolean) -> Unit, onUpdateText: (String, String) -> Unit,
+        onUpdateFlag: (String, Boolean) -> Unit,
         scrollBehavior: ScrollBehavior, topInset: Dp, contentBottomPadding: Dp, onBack: () -> Unit) {
     val context = LocalContext.current
     val owner = SelfAccount.wxid(context)
     val red = feature.id == WeChatFeatures.AUTO_RED_PACKET.id
     val kind = if (red) PaymentKind.RED_PACKET else PaymentKind.TRANSFER
-    val modes = listOf("不筛选", "只处理白名单", "跳过黑名单")
+    val modes = listOf("不筛选", "白名单", "黑名单")
     var enabled by remember(owner, feature.id) { mutableStateOf(feature.enabled) }
+    var grabSelf by remember(owner, feature.id) { mutableStateOf(tools.redPacketGrabSelf) }
     var mode by remember(owner, feature.id) { mutableStateOf(if (red) tools.redPacketFilterMode else tools.transferFilterMode) }
     var whitelist by remember(owner, feature.id) { mutableStateOf(PaymentPolicy.tokens(if (red) tools.redPacketWhitelist else tools.transferWhitelist)) }
     var blacklist by remember(owner, feature.id) { mutableStateOf(PaymentPolicy.tokens(if (red) tools.redPacketBlacklist else tools.transferBlacklist)) }
@@ -72,18 +74,25 @@ internal fun PaymentFeatureDetailScreen(tools: ToolsUi, feature: FeatureUi,
                 onUpdateText(kind.whitelist, whitelist.sorted().joinToString("|"))
                 onUpdateText(kind.blacklist, blacklist.sorted().joinToString("|"))
                 onUpdateText(kind.delay, PaymentPolicy.delay(delay).toString())
+                if (red && grabSelf != tools.redPacketGrabSelf) {
+                    onUpdateFlag(XSettings.KEY_RED_PACKET_GRAB_SELF, grabSelf)
+                }
                 if (enabled != feature.enabled) onToggleFeature(feature.id, enabled)
                 onBack()
             }
         })
     }) {
-        unavailableNotice(feature, "当前微信版本缺少后台支付处理接口。")
-        group {
+        unavailableNotice(feature, "缺少后台支付处理接口。")
+        group(title = "开关") {
             XSwitchRow(feature.title, feature.summary, icon = feature.listIcon(), checked = enabled,
                     enabled = feature.switchEnabled, onCheckedChange = { enabled = it })
         }
-        group(title = "名单过滤") {
-            XDropdownRow("过滤方式", icon = XIcons.Tune, items = modes,
+        if (red) group(title = "红包") {
+            XSwitchRow("抢自己的红包", "允许领取自己发出的红包", icon = XIcons.RedPacket,
+                    checked = grabSelf, enabled = controlsEnabled, onCheckedChange = { grabSelf = it })
+        }
+        group(title = "名单筛选") {
+            XDropdownRow("筛选方式", icon = XIcons.Tune, items = modes,
                     selectedIndex = mode.toIntOrNull()?.coerceIn(0, 2) ?: 0,
                     enabled = controlsEnabled, onSelectedIndexChange = { mode = it.toString() })
             val listEnabled = controlsEnabled && mode != "0" && loaded

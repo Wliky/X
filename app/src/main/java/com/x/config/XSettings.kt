@@ -20,6 +20,8 @@ object XSettings {
     const val KEY_MOMENTS_SOURCE_RANDOM = "moments_source_random"
     const val KEY_MESSAGE_TAIL_SOURCE_LABEL = "message_tail_source_label"
     const val KEY_MESSAGE_TAIL_SOURCE_RANDOM = "message_tail_source_random"
+    const val KEY_REAL_NAME_GROUP_NICKNAME = "real_name_group_nickname"
+    const val KEY_REAL_NAME_MASK_REPLACEMENT = "real_name_mask_replacement"
     const val KEY_SWIPE_QUOTE = "chat_swipe_quote"
     const val KEY_SWIPE_REPEAT = "chat_swipe_repeat"
     const val KEY_CHAT_VOICE_FORWARD = "chat_voice_forward"
@@ -46,6 +48,8 @@ object XSettings {
     const val KEY_MOMENTS_DETAIL_TIME_FORMAT = "moments_detail_time_format"
     const val KEY_MOMENTS_DETAIL_HIDE_GROUP = "moments_detail_hide_group"
     const val KEY_MOMENTS_DETAIL_DELETED_MARK = "moments_detail_deleted_mark"
+    const val KEY_SNS_COMMENT_ANTI_RECALL = "sns_comment_anti_recall"
+    const val KEY_SNS_COMMENT_DELETED_MARK = "sns_comment_deleted_mark"
     const val KEY_SNS_FAKE_LIKE_COUNT = "sns_fake_like_count"
     const val KEY_FAKE_LOCATION_LAT = "fake_location_lat"
     const val KEY_FAKE_LOCATION_LNG = "fake_location_lng"
@@ -67,6 +71,7 @@ object XSettings {
     const val KEY_RED_PACKET_WHITELIST = "red_packet_whitelist"
     const val KEY_RED_PACKET_BLACKLIST = "red_packet_blacklist"
     const val KEY_RED_PACKET_DELAY_MS = "red_packet_delay_ms"
+    const val KEY_RED_PACKET_GRAB_SELF = "red_packet_grab_self"
     const val KEY_TRANSFER_FILTER_MODE = "transfer_filter_mode"
     const val KEY_TRANSFER_WHITELIST = "transfer_whitelist"
     const val KEY_TRANSFER_BLACKLIST = "transfer_blacklist"
@@ -97,6 +102,12 @@ object XSettings {
     const val DEFAULT_MOMENTS_DETAIL_TEXT_FORMAT = "\${originalText} \${time} \${deleted}"
     const val DEFAULT_MOMENTS_DETAIL_TIME_FORMAT = "HH:mm:ss"
     const val DEFAULT_MOMENTS_DETAIL_DELETED_MARK = "已删除"
+    const val DEFAULT_SNS_COMMENT_ANTI_RECALL = false
+    const val DEFAULT_SNS_COMMENT_DELETED_MARK = "已删除"
+    const val MAX_SNS_COMMENT_DELETED_MARK_LENGTH = 12
+    const val DEFAULT_REAL_NAME_GROUP_NICKNAME = true
+    const val MAX_REAL_NAME_MASK_LENGTH = 8
+    const val DEFAULT_RED_PACKET_GRAB_SELF = false
     const val DEFAULT_FAKE_VOICE_DURATION_MS = 1000
     const val MIN_FAKE_VOICE_DURATION_MS = 1000
     const val MAX_FAKE_VOICE_DURATION_MS = 60000
@@ -110,10 +121,10 @@ object XSettings {
     const val DEFAULT_UI_NAV_BLUR = false
     const val DEFAULT_LOG_LEVEL = "info"
 
-    val SNS_FAKE_LIKE_COUNTS = intArrayOf(5, 10, 20, 50)
+    val SNS_FAKE_LIKE_COUNTS = intArrayOf(10, 20, 50, 100)
 
     /** 伪集赞弹窗默认人数。 */
-    const val DEFAULT_SNS_FAKE_LIKE_COUNT = 5
+    const val DEFAULT_SNS_FAKE_LIKE_COUNT = 10
 
     /** 伪集赞人数，历史值吸附到最近的一档。 */
     fun snsFakeLikeCount(prefs: SharedPreferences?): Int {

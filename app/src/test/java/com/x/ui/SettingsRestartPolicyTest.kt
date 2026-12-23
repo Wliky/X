@@ -1,6 +1,7 @@
 package com.x.ui
 
 import com.x.config.XConfig
+import com.x.config.XSettings
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
@@ -19,6 +20,20 @@ class SettingsRestartPolicyTest {
         assertFalse(SettingsRestartPolicy.requiresRestart(XConfig.KEY_MESSAGE_TIME))
         assertFalse(SettingsRestartPolicy.requiresRestart("message_time_pattern"))
         assertFalse(SettingsRestartPolicy.changed(emptyMap<String, Any>(), mapOf(XConfig.KEY_ANTI_REVOKE to true)))
+    }
+
+    @Test
+    fun cachedDisplaySwitchesDoNotRequireRestart() {
+        val flags = mapOf(
+                XSettings.KEY_REAL_NAME_GROUP_NICKNAME to false,
+                XSettings.KEY_RED_PACKET_GRAB_SELF to true,
+                XSettings.KEY_SNS_COMMENT_ANTI_RECALL to true
+        )
+        assertTrue(flags.keys.none(SettingsRestartPolicy::requiresRestart))
+        assertFalse(SettingsRestartPolicy.changed(emptyMap<String, Any>(), flags))
+        assertTrue(ChatUi().realNameGroupNickname)
+        assertFalse(ToolsUi().redPacketGrabSelf)
+        assertFalse(MomentsUi().commentAntiRecallEnabled)
     }
 
     @Test

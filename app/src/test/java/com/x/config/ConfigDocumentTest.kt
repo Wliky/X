@@ -17,6 +17,40 @@ class ConfigDocumentTest {
         assertEquals(emptyMap<String, Any>(), ConfigDocument.decode(ConfigDocument.encode(flags, "qq"), "qq"))
     }
 
+    @Test fun `实名后缀自己红包与评论防删开关随微信备份`() {
+        val keys = listOf(XSettings.KEY_REAL_NAME_GROUP_NICKNAME,
+                XSettings.KEY_RED_PACKET_GRAB_SELF, XSettings.KEY_SNS_COMMENT_ANTI_RECALL)
+        for (enabled in listOf(true, false)) {
+            val settings = keys.associateWith { enabled }
+            assertEquals(settings, ConfigDocument.decode(ConfigDocument.encode(settings, "wechat"), "wechat"))
+            assertTrue(ConfigDocument.decode(ConfigDocument.encode(settings, "qq"), "qq").isEmpty())
+        }
+        for (key in keys) {
+            rejected(input("""{"$key":"true"}"""))
+            rejected(input("""{"$key":true}""", "qq"), "qq")
+        }
+    }
+
+    @Test fun `群昵称掩码替换前缀随微信备份且限制长度`() {
+        val settings = mapOf(XSettings.KEY_REAL_NAME_MASK_REPLACEMENT to "小")
+        assertEquals(settings, ConfigDocument.decode(ConfigDocument.encode(settings, "wechat"), "wechat"))
+        assertTrue(ConfigDocument.decode(ConfigDocument.encode(settings, "qq"), "qq").isEmpty())
+        rejected(input("""{"real_name_mask_replacement":"${"a".repeat(XSettings.MAX_REAL_NAME_MASK_LENGTH + 1)}"}"""))
+        rejected(input("""{"real_name_nick_prefix":""}"""))
+    }
+
+    @Test fun `评论删除标记随微信备份且限制长度`() {
+        val settings = mapOf(XSettings.KEY_SNS_COMMENT_DELETED_MARK to "已删")
+        assertEquals(settings, ConfigDocument.decode(ConfigDocument.encode(settings, "wechat"), "wechat"))
+        assertTrue(ConfigDocument.decode(ConfigDocument.encode(settings, "qq"), "qq").isEmpty())
+        val max = "a".repeat(XSettings.MAX_SNS_COMMENT_DELETED_MARK_LENGTH)
+        assertEquals(mapOf(XSettings.KEY_SNS_COMMENT_DELETED_MARK to max),
+                ConfigDocument.decode(input("""{"sns_comment_deleted_mark":"$max"}"""), "wechat"))
+        rejected(input("""{"sns_comment_deleted_mark":"${max}a"}"""))
+        rejected(input("""{"sns_comment_deleted_mark":"已删"}""", "qq"), "qq")
+        rejected(input("""{"sns_comment_deleted_mark":true}"""))
+    }
+
     @Test fun `导出只包含当前宿主的用户配置`() {
         val bytes = ConfigDocument.encode(mapOf("module_enabled" to true, "ui_theme" to "dark",
                 "tablet_pad_entries" to "cache", "diag_status" to "ready", XConfig.KEY_QQ_SPLASH_AD to true), "wechat")

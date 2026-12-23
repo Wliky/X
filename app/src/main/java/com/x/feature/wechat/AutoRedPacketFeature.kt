@@ -23,10 +23,10 @@ internal class AutoRedPacketFeature : Feature {
                 runtime.hook(unionReceiveCallback, "x.payment.union.receive", required = false) &&
                 runtime.hook(unionOpen, "x.payment.union.open", required = false)
         runtime.observe { message ->
-            val packet = RedPacketMessageParser.parse(message) ?: return@observe
+            val owner = SelfAccount.wxid(context.appContext)
+            val packet = RedPacketMessageParser.parse(message, owner, PaymentPolicy.grabSelf(context.config)) ?: return@observe
             val exclusive = MessageXml.xmlTag(message.content, "exclusive_recv_username")
                     .ifBlank { MessageXml.xmlTag(message.content, "exclusive_recv_user") }
-            val owner = SelfAccount.wxid(context.appContext)
             if (exclusive.isNotBlank() && exclusive != owner) return@observe
             runtime.enqueue(packet.sendId, message, packet.sender, owner) { task ->
                 if (packet.isUnion && !unionAvailable) {

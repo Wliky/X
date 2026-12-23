@@ -36,11 +36,13 @@ object XConfig {
     const val KEY_REMOVE_FORWARD_LIMIT = "feature_remove_forward_limit_enabled"
     const val KEY_EMOJI_SAVE = "feature_emoji_save_enabled"
     const val KEY_EDIT_MESSAGE = "feature_edit_message_enabled"
+    const val KEY_EDIT_MESSAGE_TIME = "feature_edit_message_time_enabled"
     const val KEY_CALL_MEDIA_LIMIT = "feature_call_media_limit_enabled"
     const val KEY_MOMENTS_BOTTOM_DETAIL = "feature_moments_bottom_detail_enabled"
     const val KEY_SNS_ANTI_RECALL = "feature_sns_anti_recall_enabled"
     const val KEY_FAKE_SNS_LIKE = "feature_fake_sns_like_enabled"
     const val KEY_FAKE_SNS_COMMENT = "feature_fake_sns_comment_enabled"
+    const val KEY_FAKE_SNS_FORWARD = "feature_fake_sns_forward_enabled"
     const val KEY_GAME_EMOJI = "feature_game_emoji_enabled"
     const val KEY_FAKE_BALANCE = "feature_fake_balance_enabled"
     const val KEY_DISABLE_HOT_UPDATE = "feature_disable_hot_update_enabled"
@@ -79,8 +81,10 @@ object XConfig {
     const val DEFAULT_SNS_ANTI_RECALL = false
     const val DEFAULT_FAKE_SNS_LIKE = false
     const val DEFAULT_FAKE_SNS_COMMENT = false
+    const val DEFAULT_FAKE_SNS_FORWARD = false
     const val DEFAULT_GAME_EMOJI = false
     const val DEFAULT_FAKE_BALANCE = false
+    const val DEFAULT_EDIT_MESSAGE_TIME = false
     const val DEFAULT_DISABLE_HOT_UPDATE = false
     const val DEFAULT_WECHAT_STEP = false
     const val DEFAULT_FRIEND_CHECK = false

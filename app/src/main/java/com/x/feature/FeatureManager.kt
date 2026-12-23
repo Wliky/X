@@ -46,6 +46,7 @@ import com.x.feature.wechat.SettingsEntryFeature
 import com.x.feature.wechat.SnsAntiRecallFeature
 import com.x.feature.wechat.SnsFakeCommentFeature
 import com.x.feature.wechat.SnsFakeLikeFeature
+import com.x.feature.wechat.SnsForwardFeature
 import com.x.feature.wechat.TabletModeFeature
 import com.x.feature.wechat.TypingReportBlockFeature
 import com.x.feature.wechat.VoiceForwardFeature
@@ -319,6 +320,7 @@ class FeatureManager(
                     SnsAntiRecallFeature(),
                     SnsFakeLikeFeature(),
                     SnsFakeCommentFeature(),
+                    SnsForwardFeature(),
                     GameEmojiFeature(),
                     FakeBalanceFeature(),
                     DisableHotUpdateFeature(),

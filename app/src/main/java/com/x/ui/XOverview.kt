@@ -320,7 +320,7 @@ internal fun LazyListScope.pendingOverview(
     group(key = "home_pending") {
         if (overview.unavailable.isNotEmpty()) XArrowRow(
                 title = "功能可用性",
-                summary = "查看 ${overview.unavailable.size} 项异常的原因和处理建议",
+                summary = "查看异常原因与处理建议",
                 icon = XIcons.Warning,
                 onClick = onOpenAvailability
         )
@@ -346,7 +346,7 @@ internal fun PendingNoteRows(
     val failed = data.failedBackups ?: return
     XArrowRow(
             title = "$failed 条备份恢复失败",
-            summary = "备份仍保留，可前往存储与清理重新备份或检查存储空间。",
+            summary = "备份仍保留，可重新备份或清理",
             icon = XIcons.Warning,
             onClick = onOpenData
     )

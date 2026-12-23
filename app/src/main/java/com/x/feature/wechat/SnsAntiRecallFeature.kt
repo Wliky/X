@@ -47,6 +47,14 @@ class SnsAntiRecallFeature : Feature {
     override fun install(context: FeatureContext) {
         config = context.config
         hookStorageDelete(context)
+        runCatching { SnsCommentAntiRecallFeature.install(context) }.onFailure { error ->
+            XLog.w(TAG, "评论防删除安装失败：${XLog.errorType(error)}")
+            XDiagnostics.recordFeatureIssue(context.diagnostics, spec.id, "评论防删除暂不可用", required = false)
+        }
+    }
+
+    override fun onAppearanceChanged(featureId: String) {
+        if (featureId == spec.id) SnsCommentAntiRecallFeature.onAppearanceChanged()
     }
 
     private fun enabled(): Boolean {

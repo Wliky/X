@@ -47,6 +47,7 @@ class ChatBindingTest {
 
     private class TimedTalker(private val at: Long) {
         @JvmField val field_talker: String = "wxid_test"
+        @JvmField val field_msgId: Long = 77L
         fun getCreateTime(): Long = at
         fun getType(): Int = 44
     }
@@ -65,6 +66,7 @@ class ChatBindingTest {
         assertEquals(1_800_000_000L, info.createTimeSeconds)
         assertEquals(44, info.type)
         assertEquals("wxid_test", info.talker)
+        assertEquals(77L, info.msgId)
     }
     private class Adapter(items: List<Item>) { @JvmField val I = Items(items) }
     private class Items(@JvmField val o: List<Item>)

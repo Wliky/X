@@ -106,7 +106,7 @@ internal fun LazyListScope.unavailableNotice(feature: FeatureUi, reason: String)
     }
     val summary = buildString {
         append(actual.ifBlank { if (limited) "部分能力当前不可用" else "当前功能无法生效" })
-        if (!limited && feature.enabled) append("。原开启设置已保留，当前不会生效")
+        if (!limited && feature.enabled) append("，设置已保留")
     }
     group {
         XTextRow(title = title, icon = XIcons.Warning, summary = summary)
@@ -231,13 +231,13 @@ internal fun SettingsScreen(
         XDialogForm(actions = { XDialogSingleAction("取消", onClick = { backupPicker = false }) }) {
             XArrowRow(
                     title = "导出配置",
-                    summary = if (qq) "导出模块设置" else "包含设置、接口参数和明文密钥，不含模型及能力路由",
+                    summary = if (qq) "导出模块设置" else "包含设置、接口参数和密钥",
                     icon = XIcons.Forward,
                     onClick = { backupChoice = "export"; backupPicker = false }
             )
             XArrowRow(
                     title = "导入配置",
-                    summary = if (qq) "从备份恢复模块设置" else "覆盖备份中的设置与接口配置，导入 AI 服务后需重新选择模型与能力路由",
+                    summary = if (qq) "从备份恢复模块设置" else "覆盖设置与接口，AI 需重选模型",
                     icon = XIcons.Import,
                     onClick = { backupChoice = "import"; backupPicker = false }
             )
@@ -252,7 +252,7 @@ private fun LazyListScope.diagnosticsSummaryRows(snapshot: DiagnosticsSnapshot?)
             XTextRow(
                     title = "等待检查结果",
                     icon = XIcons.Notes,
-                    summary = "当前版本尚未完成接口与功能安装检查，完成后再显示摘要。"
+                    summary = "检查完成后显示启动摘要"
             )
         } else {
             XTextRow(
@@ -297,11 +297,11 @@ private fun LazyListScope.diagnosticsProblemRows(
         else -> "启动检查正常"
     }
     val summary = when {
-        unavailable > 0 -> "逐个功能查看缺少什么、哪部分能力受限。"
-        problems.isNotEmpty() -> "本轮解析或安装失败，进入功能页查看真实原因。"
-        interfaceChanged -> "接口定位结果与同版本旧记录不同，查看原始明细。"
-        !recorded -> "本轮检查尚未完成，不提前显示成功。"
-        else -> "接口与钩子已就绪，未发现当前异常。"
+        unavailable > 0 -> "查看功能缺少的接口"
+        problems.isNotEmpty() -> "安装失败，查看真实原因"
+        interfaceChanged -> "接口结果与旧记录不同"
+        !recorded -> "本轮检查尚未完成"
+        else -> "接口与钩子已就绪，未发现异常"
     }
     group(title = "功能可用性") {
         if (normal) {
@@ -343,7 +343,7 @@ internal fun DiagnosticsDetailScreen(
         group(title = "运行方式") {
             XTextRow(
                     title = "启动诊断",
-                    summary = "常驻开启，记录摘要、功能状态与接口解析。",
+                    summary = "记录摘要、功能状态与接口解析",
                     icon = XIcons.Diagnostics
             )
         }
@@ -371,7 +371,7 @@ internal fun DiagnosticsDetailScreen(
             group {
                 XArrowRow(
                         title = "复制诊断",
-                        summary = "复制启动摘要、问题、功能状态与接口解析",
+                        summary = "复制启动摘要、功能与接口记录",
                         icon = XIcons.Copy,
                         onClick = { copyDiagnostic(context, copyText) }
                 )
@@ -401,12 +401,12 @@ internal fun AvailabilityScreen(
                 unavailable.isNotEmpty() -> UnavailableFeatureRows(unavailable, onOpenFeature)
                 !overview.recorded -> XTextRow(
                         title = "等待检查结果",
-                        summary = "本轮接口和功能安装检查尚未完成，不提前判断正常或缺失。",
+                        summary = "检查尚未完成，暂不判断",
                         icon = XIcons.Notes
                 )
                 else -> XTextRow(
                         title = "没有暂不可用的功能",
-                        summary = "当前记录里接口与钩子已就绪，实际效果仍以运行验证为准。",
+                        summary = "接口与钩子已就绪",
                         icon = XIcons.Ok
                 )
             }
@@ -568,7 +568,7 @@ internal fun ThemeConfigScreen(
             XSwitchRow(
                     title = "顶栏与底栏模糊",
                     icon = XIcons.Blur,
-                    summary = "开关控制顶栏渐变模糊及玻璃底栏取景；关闭后使用清晰文字和可读底色",
+                    summary = "开关顶栏与底栏模糊效果",
                     checked = navPrefs.blur,
                     onCheckedChange = {
                         onNavPrefsChange(navPrefs.copy(blur = it))

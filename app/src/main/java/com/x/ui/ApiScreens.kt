@@ -84,7 +84,7 @@ internal fun ApiConfigScreen(scrollBehavior: ScrollBehavior, topInset: Dp, conte
                         }, enabled = !operation.busy) { onOpenService(profile.id) }
             } }
             XArrowRow("添加接口", "填写地址与参数，返回内容自动解析", icon = XIcons.AddCircle, enabled = !operation.busy) { onOpenService(null) }
-            XArrowRow("导入模板", "从分享文本还原接口配置，可一次导入多个", icon = XIcons.Notes, enabled = !operation.busy) {
+            XArrowRow("导入模板", "从分享文本导入多个接口", icon = XIcons.Notes, enabled = !operation.busy) {
                 dialogs.edit("导入模板", "", multiline = true, description = "密钥不会随模板导出，导入后需重新填写。",
                         validate = { if (runCatching { ApiTemplate.decodeAll(it) }.isSuccess) null else "模板格式无效" }) { text ->
                     operation.start("正在导入", { done -> ApiUiWork.run({ ApiTemplate.decodeAll(text).also { list -> list.forEach(store::save) } }, done) }) { result ->
@@ -150,7 +150,7 @@ internal fun ApiServiceScreen(profileId: String?, scrollBehavior: ScrollBehavior
             XDropdownRow("请求方式", icon = XIcons.Tune, items = ApiMethod.entries.map { it.title }, selectedIndex = profile.method.ordinal, enabled = !busy) {
                 profile = profile.copy(method = ApiMethod.entries[it])
             }
-            XSwitchRow("允许 AI 调用", "自动回复中作为工具，固定值与密钥不交给模型", icon = XIcons.Ai,
+            XSwitchRow("允许 AI 调用", "设为模型可调用的工具", icon = XIcons.Ai,
                     checked = profile.aiTool, enabled = !busy, onCheckedChange = { profile = profile.copy(aiTool = it) })
         }
         group(title = "请求参数") {

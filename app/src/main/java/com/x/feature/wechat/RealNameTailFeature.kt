@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import com.x.config.ConfigSource
 import com.x.config.XConfig
+import com.x.config.XSettings
 import com.x.core.XLog
 import com.x.diagnostics.XDiagnostics
 import com.x.feature.Feature
@@ -15,6 +16,7 @@ import com.x.feature.FeatureSpec
 import com.x.host.XActivity
 import io.github.libxposed.api.XposedInterface
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 private const val TAG = "X/RealNameTail"
 /** 实名缓存所在的数据分区。 */
@@ -33,14 +35,21 @@ class RealNameTailFeature : Feature {
     private var diagnostics: SharedPreferences? = null
     private var cache: SharedPreferences? = null
     private var query: RealNameQuery? = null
+    @Volatile
+    private var scheduler: RealNameTailScheduler? = null
+    private var renderer: RealNameTailRenderer? = null
     private val main = Handler(Looper.getMainLooper())
+    private val refreshSeq = AtomicLong()
+    @Volatile
+    private var selfWxid: String = ""
 
-    /** 安装资料页钩子与实名查询通道。 */
+    /** 安装资料页、群昵称钩子与实名查询通道。 */
     override fun install(context: FeatureContext) {
         config = context.config
         diagnostics = context.diagnostics
         cache = context.dataPreferences(REAL_NAME_NAMESPACE)
         if (!context.isMainProcess) return
+        selfWxid = runCatching { VoiceHostSend(context).account() }.getOrDefault("")
         val initView = requireNotNull(context.target("profile_contact_init")) {
             "联系人资料页初始化目标未解析"
         }
@@ -66,6 +75,18 @@ class RealNameTailFeature : Feature {
                     required = false
             )
         }
+        val nicknameRenderer = RealNameTailRenderer(cache, { selfWxid }, ::groupNicknameEnabled, ::nicknameStyle)
+        renderer = nicknameRenderer
+        if (!nicknameRenderer.install(context)) {
+            XDiagnostics.recordFeatureIssue(
+                    diagnostics, spec.id,
+                    "群昵称绑定锚点未解析，仅资料页显示实名",
+                    required = false
+            )
+        }
+        if (query != null) ensureScheduler()
+        subscribeMessages(context)
+        context.hooks.onRollback { stop() }
         context.hooks.hook(
                 initView,
                 XposedInterface.Hooker { chain ->
@@ -98,9 +119,111 @@ class RealNameTailFeature : Feature {
         XLog.i(TAG, "实名校验已接管，队列就绪：${WeChatNetQueue.ready()}")
     }
 
+    /** 群消息观察不可用时仍保留资料页查询及昵称缓存展示。 */
+    private fun subscribeMessages(context: FeatureContext) {
+        val available = context.target("ai_message_insert") != null && context.target("message_identity") != null
+        val subscribed = available && runCatching {
+            MessageInsertObserver.subscribe(context, spec.id) { info -> onInserted(info) }
+        }.isSuccess
+        if (!subscribed) {
+            XDiagnostics.recordFeatureIssue(
+                    diagnostics, spec.id,
+                    "群消息观察通道不可用，仅显示缓存及资料页手动查询",
+                    required = false
+            )
+        }
+    }
+
+    override fun onConfigChanged(featureId: String, enabled: Boolean) {
+        if (featureId != spec.id) return
+        if (enabled) {
+            updateGroupNickname()
+        } else {
+            stop()
+        }
+    }
+
+    override fun onAppearanceChanged(featureId: String) {
+        if (featureId != spec.id) return
+        updateGroupNickname()
+    }
+
+    private fun updateGroupNickname() {
+        if (groupNicknameEnabled()) {
+            ensureScheduler()
+            renderer?.refreshAll()
+        } else {
+            stopGroupNickname()
+        }
+    }
+
+    @Synchronized
+    private fun ensureScheduler() {
+        if (!groupNicknameEnabled() || scheduler != null) return
+        val realName = query ?: return
+        scheduler = RealNameTailScheduler(
+                realName,
+                cache,
+                { selfWxid },
+                ::groupNicknameEnabled,
+                { wxid -> renderer?.applyForSender(wxid) }
+        )
+    }
+
+    @Synchronized
+    private fun stopGroupNickname() {
+        scheduler?.destroy()
+        scheduler = null
+        renderer?.onDisabled()
+    }
+
+    private fun stop() {
+        refreshSeq.incrementAndGet()
+        stopGroupNickname()
+        query?.cancelAll()
+    }
+
+    /** 入站群消息才触发自动补查；缓存已有值时只刷新已渲染的昵称。 */
+    private fun onInserted(info: ChatBinding.MessageInfo) {
+        if (!groupNicknameEnabled()) return
+        if (info.isSend == 1 || !info.isRoom) return
+        val room = info.talker ?: return
+        val sender = info.sender?.takeIf { it.isNotBlank() } ?: return
+        if (sender == selfWxid) return
+        if (cachedName(sender).isNotEmpty()) {
+            renderer?.applyForSender(sender)
+            return
+        }
+        val current = scheduler
+        if (current != null) {
+            current.onMessage(room, sender)
+        } else {
+            ensureScheduler()
+            scheduler?.onMessage(room, sender)
+        }
+    }
+
     private fun enabled(): Boolean {
         val current = config ?: return false
         return FeatureSwitch.on(current, XConfig.KEY_REAL_NAME_TAIL, XConfig.DEFAULT_REAL_NAME_TAIL)
+    }
+
+    private fun groupNicknameEnabled(): Boolean {
+        val current = config ?: return false
+        return RealNameTailLogic.groupNicknameEnabled(
+                enabled(),
+                current.getBoolean(
+                        XSettings.KEY_REAL_NAME_GROUP_NICKNAME,
+                        XSettings.DEFAULT_REAL_NAME_GROUP_NICKNAME
+                )
+        )
+    }
+
+    private fun nicknameStyle(): RealNameTailLogic.NicknameStyle {
+        val current = config ?: return RealNameTailLogic.NicknameStyle()
+        return RealNameTailLogic.NicknameStyle(
+                replacement = current.getString(XSettings.KEY_REAL_NAME_MASK_REPLACEMENT, "")
+        )
     }
 
     private fun inject(activity: Activity, preferenceClass: Class<*>) {
@@ -155,11 +278,13 @@ class RealNameTailFeature : Feature {
             return
         }
         applySummary(page, RealNameTailLogic.summary(RealNameTailLogic.State.Querying))
+        val token = refreshSeq.incrementAndGet()
         val finished = AtomicBoolean(false)
 
         fun finish(name: String?, failure: String?) {
             if (!finished.compareAndSet(false, true)) return
             main.post {
+                if (!enabled() || refreshSeq.get() != token) return@post
                 // 查询期间用户可能已经离开资料页，能对上同一个成员才写回行右侧的值。
                 val target = livePage(wxid) ?: page
                 val shown = RealNameTailLogic.display(name)
@@ -250,6 +375,7 @@ class RealNameTailFeature : Feature {
             cache?.edit()?.putString(wxid, name)?.apply()
         } catch (_: Throwable) {
         }
+        renderer?.applyForSender(wxid)
     }
 
     private fun forget(wxid: String) {
@@ -257,5 +383,6 @@ class RealNameTailFeature : Feature {
             cache?.edit()?.remove(wxid)?.apply()
         } catch (_: Throwable) {
         }
+        renderer?.applyForSender(wxid)
     }
 }

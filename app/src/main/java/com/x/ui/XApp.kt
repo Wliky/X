@@ -762,6 +762,11 @@ private fun FeatureDetailContent(
                 onBack = onBack
         )
 
+        FeatureKind.REAL_NAME_TAIL -> RealNameTailDetailScreen(
+                chat, feature, onToggleFeature, onUpdateText, onUpdateFlag, scrollBehavior,
+                topInset, contentBottomPadding, onBack
+        )
+
         FeatureKind.MOMENTS_BOTTOM_DETAIL -> MomentsBottomDetailScreen(
                 moments = moments,
                 feature = feature,
@@ -786,9 +791,12 @@ private fun FeatureDetailContent(
                 moments = moments,
                 feature = feature,
                 onToggleFeature = onToggleFeature,
+                onUpdateText = onUpdateText,
+                onUpdateFlag = onUpdateFlag,
                 scrollBehavior = scrollBehavior,
                 topInset = topInset,
-                contentBottomPadding = contentBottomPadding
+                contentBottomPadding = contentBottomPadding,
+                onBack = onBack
         )
 
         FeatureKind.FAKE_LOCATION -> FakeLocationDetailScreen(
@@ -844,7 +852,7 @@ private fun FeatureDetailContent(
         )
 
         FeatureKind.PAYMENT -> PaymentFeatureDetailScreen(
-                tools, feature, onToggleFeature, onUpdateText, scrollBehavior,
+                tools, feature, onToggleFeature, onUpdateText, onUpdateFlag, scrollBehavior,
                 topInset, contentBottomPadding, onBack
         )
         FeatureKind.MOMENTS_SOURCE -> MomentsSourceDetailScreen(
@@ -863,6 +871,16 @@ private fun FeatureDetailContent(
                 chat, feature, onToggleFeature, onUpdateFlag, scrollBehavior, topInset, contentBottomPadding
         )
         FeatureKind.VOICE_FORWARD -> VoiceForwardDetailScreen(
+                chat = chat,
+                feature = feature,
+                onToggleFeature = onToggleFeature,
+                onUpdateFlag = onUpdateFlag,
+                scrollBehavior = scrollBehavior,
+                topInset = topInset,
+                contentBottomPadding = contentBottomPadding
+        )
+
+        FeatureKind.EDIT_MESSAGE -> EditMessageDetailScreen(
                 chat = chat,
                 feature = feature,
                 onToggleFeature = onToggleFeature,

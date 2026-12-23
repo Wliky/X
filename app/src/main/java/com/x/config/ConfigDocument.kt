@@ -31,11 +31,15 @@ internal object ConfigDocument {
             XSettings.KEY_AUTO_ORIGINAL_LIVE, XSettings.KEY_AUTO_ORIGINAL_VIEW, XSettings.KEY_MOMENTS_DETAIL_HIDE_GROUP,
             XSettings.KEY_FAKE_LOCATION_APPLET, XSettings.KEY_EXT_LOGIN_SYNC_RECENT,
             XSettings.KEY_EXT_LOGIN_AUTO_DEVICE, XSettings.KEY_MOMENTS_SOURCE_RANDOM,
-            XSettings.KEY_MESSAGE_TAIL_SOURCE_RANDOM)
+            XSettings.KEY_MESSAGE_TAIL_SOURCE_RANDOM, XSettings.KEY_REAL_NAME_GROUP_NICKNAME,
+            XSettings.KEY_RED_PACKET_GRAB_SELF, XSettings.KEY_SNS_COMMENT_ANTI_RECALL,
+            XConfig.KEY_EDIT_MESSAGE_TIME)
     private val wechatStrings = setOf(XSettings.KEY_GROUP_ACTIVITY, XSettings.KEY_MOMENTS_SOURCE_LABEL,
             XSettings.KEY_MESSAGE_TAIL_SOURCE_LABEL, XSettings.KEY_FAKE_VOICE_DURATION_MS,
+            XSettings.KEY_REAL_NAME_MASK_REPLACEMENT,
             XSettings.KEY_MOMENTS_DETAIL_TEXT_FORMAT, XSettings.KEY_MOMENTS_DETAIL_TIME_FORMAT,
             XSettings.KEY_MOMENTS_DETAIL_DELETED_MARK, XSettings.KEY_SNS_FAKE_LIKE_COUNT,
+            XSettings.KEY_SNS_COMMENT_DELETED_MARK,
             XSettings.KEY_FAKE_LOCATION_LAT, XSettings.KEY_FAKE_LOCATION_LNG, XSettings.KEY_FAKE_LOCATION_NAME,
             XSettings.KEY_GAME_EMOJI_DICE, XSettings.KEY_GAME_EMOJI_RPS, XSettings.KEY_GAME_EMOJI_MODE,
             XSettings.KEY_FAKE_BALANCE_AMOUNT, XSettings.KEY_FAKE_BALANCE_MODE,
@@ -108,6 +112,10 @@ internal object ConfigDocument {
                         XSettings.KEY_TIME_POSITION -> text in setOf("above", "below")
                         XSettings.KEY_MOMENTS_SOURCE_LABEL, XSettings.KEY_MESSAGE_TAIL_SOURCE_LABEL ->
                                 com.x.feature.wechat.SourceLabel.parse(text) != null
+                        XSettings.KEY_REAL_NAME_MASK_REPLACEMENT ->
+                                text.length <= XSettings.MAX_REAL_NAME_MASK_LENGTH
+                        XSettings.KEY_SNS_COMMENT_DELETED_MARK ->
+                                text.length <= XSettings.MAX_SNS_COMMENT_DELETED_MARK_LENGTH
                         XSettings.KEY_MESSAGE_TIME_TEXT_SIZE, XSettings.KEY_MESSAGE_TIME_MARGIN_H,
                         XSettings.KEY_MESSAGE_TIME_MARGIN_V -> XSettings.messageTimeDimension(key, text) != null
                         XSettings.KEY_WECHAT_STEP_AUTO_STEP -> text.toIntOrNull()?.let { it in 0..XConfig.MAX_WECHAT_STEP_AUTO_STEP } == true

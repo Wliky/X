@@ -86,8 +86,8 @@ internal fun GroupActivityScreen(
     XPage(scroll, topInset = top, contentBottomPadding = bottom, bottomBar = {
         XBottomBar("保存设置", enabled = !operation.busy, onPrimary = ::save)
     }) {
-        unavailableNotice(feature, "当前微信版本无法读取群资料或插入本地提示。")
-        group {
+        unavailableNotice(feature, "未找到群资料或提示接口。")
+        group(title = "开关") {
             XSwitchRow(
                     title = feature.title,
                     summary = feature.summary,
@@ -187,7 +187,5 @@ private fun GroupNoticeEditor(templates: Map<GroupNotice, String>, title: String
             }
         }
     }
-    XTextRow("变量说明", if (event == GroupNotice.RENAME)
-        "昵称为空时使用微信昵称。新昵称留空时使用微信昵称。"
-        else "昵称为空时使用微信昵称。")
+    XTextRow("变量说明", "留空使用微信昵称或原昵称")
 }

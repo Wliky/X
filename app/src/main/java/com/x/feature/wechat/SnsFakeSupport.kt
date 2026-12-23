@@ -3,6 +3,9 @@ package com.x.feature.wechat
 import android.app.Activity
 import android.content.ContentValues
 import android.content.Context
+import android.content.ContextWrapper
+import android.os.Handler
+import android.os.Looper
 import android.database.Cursor
 import android.view.View
 import android.view.ViewGroup
@@ -22,11 +25,9 @@ import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 import java.lang.reflect.ParameterizedType
 import java.util.Collections
-import java.util.HashSet
 import java.util.IdentityHashMap
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 import java.lang.ref.WeakReference
 
 /** 朋友圈伪互动的公共底座：定位长按菜单、解析当前动态、把伪造节点写回 SnsObject。 */
@@ -34,11 +35,14 @@ internal object SnsFakeSupport {
 
     const val FEATURE_LIKE = "fake_sns_like"
     const val FEATURE_COMMENT = "fake_sns_comment"
+    const val FEATURE_FORWARD = "fake_sns_forward"
 
     const val MENU_LIKE_ID = 0x584E464C
     const val MENU_COMMENT_ID = 0x584E4643
+    const val MENU_FORWARD_ID = 0x584E4646
     const val TITLE_LIKE = "伪集赞"
     const val TITLE_COMMENT = "伪评论"
+    const val TITLE_FORWARD = "转发"
 
     private const val TAG = "X/SnsFake"
     private const val SNS_INFO = "com.tencent.mm.plugin.sns.storage.SnsInfo"
@@ -66,6 +70,12 @@ internal object SnsFakeSupport {
 
     private val INSTALLED = AtomicBoolean()
     private val LAST_TARGET = MenuSnapshot<Target>()
+    private val menuMain by lazy { Handler(Looper.getMainLooper()) }
+    private val menuDispatch = SnsMenuDispatch<Target>(
+            post = { action -> check(menuMain.post { action() }) { "朋友圈页面无法处理菜单操作" } },
+            open = ::onMenuClicked,
+            onFailure = ::menuFailure
+    )
 
     /** 回写缓存可能间接再触发 convertFrom，重入时只改字节不再回写。 */
     private val PUBLISHING = object : ThreadLocal<Boolean>() {
@@ -104,18 +114,12 @@ internal object SnsFakeSupport {
     @Volatile
     private var storage: Any? = null
 
-    /** ContactsStorage，伪集赞随机挑好友时用。 */
+    /** ContactsStorage，假人取名钩子的实例缓存。 */
     @Volatile
     private var contactsStorage: Any? = null
 
     /** snsId → 最近一次从游标里读到的 attrBuf 原始字节。 */
     private val RAW_CACHE = ConcurrentHashMap<String, ByteArray>()
-
-    /** 赞行改名日志次数。 */
-    private val LIKE_NAME_DUMPS = AtomicInteger()
-
-    /** 互动区作者名日志次数。 */
-    private val COMMENT_NAME_DUMPS = AtomicInteger()
 
     /** 安装菜单、存储、取名与重注入钩子。 */
     fun install(featureContext: FeatureContext) {
@@ -124,7 +128,12 @@ internal object SnsFakeSupport {
 
     private fun installShared(featureContext: FeatureContext) {
         if (!INSTALLED.compareAndSet(false, true)) return
-        featureContext.hooks.onRollback { INSTALLED.set(false); LAST_TARGET.capture(null) }
+        featureContext.hooks.onRollback {
+            INSTALLED.set(false)
+            LAST_TARGET.capture(null)
+            menuDispatch.clear()
+            SnsForwardRuntime.cancelAll()
+        }
         context = featureContext
         loader = featureContext.loader
 
@@ -136,15 +145,11 @@ internal object SnsFakeSupport {
         hookContactStorage(featureContext)
         XLog.i(TAG, "联系人存储：" + if (contactsStorage() == null) "等构造器钩子" else "已就绪")
         val snsObjectClass = loadClass(SNS_OBJECT)
-        likeNodeClass = nodeClassOf(snsObjectClass, "LikeUserList")
-        commentNodeClass = nodeClassOf(snsObjectClass, "CommentUserList")
+        val fallbackNode = loadClass("com.tencent.mm.plugin.sns.ui.SnsCommentFooter")
+                ?.methods?.firstOrNull { it.name == "getCommentInfo" && it.parameterCount == 0 }?.returnType
+        likeNodeClass = nodeClassOf(snsObjectClass, "LikeUserList") ?: fallbackNode
+        commentNodeClass = nodeClassOf(snsObjectClass, "CommentUserList") ?: fallbackNode
         hookFakeContactNames(featureContext)
-        XLog.i(
-                TAG,
-                "伪互动节点类：LikeUserList=${rawGeneric(snsObjectClass, "LikeUserList")}" +
-                        "，CommentUserList=${rawGeneric(snsObjectClass, "CommentUserList")}" +
-                        "，点赞节点=$likeNodeClass，评论节点=$commentNodeClass"
-        )
         hookRecordLoad(featureContext)
         mvvmClass = loadClass(MVVM_LIST)
         mvvmRefreshMethods = featureContext.targetList("sns_mvvm_refresh")
@@ -174,17 +179,12 @@ internal object SnsFakeSupport {
             val handle = featureContext.hooks.hook(
                     method,
                     XposedInterface.Hooker { chain ->
-                        val itemId = MenuSupport.itemId(chain.args) ?: 0
-                        if (itemId != MENU_LIKE_ID && itemId != MENU_COMMENT_ID) {
-                            return@Hooker chain.proceed()
-                        }
-                        val result = chain.proceed()
-                        try {
-                            onMenuClicked(itemId)
-                        } catch (throwable: Throwable) {
-                            XLog.w(TAG, "朋友圈伪互动执行失败：${XLog.errorType(throwable)}")
-                        }
-                        result
+                        menuDispatch.run(
+                                chain.args.firstOrNull { it is android.view.MenuItem },
+                                MenuSupport.itemId(chain.args) ?: 0,
+                                fallback = LAST_TARGET::current,
+                                proceed = { chain.proceed() }
+                        )
                     },
                     "x.fake_sns.menu_click"
             )
@@ -204,21 +204,6 @@ internal object SnsFakeSupport {
                         "，评论节点=" + (commentNodeClass?.name ?: "未找到") +
                         "，存储实例=" + if (storage == null) "未就绪" else "已就绪"
         )
-    }
-
-    /** 节点类型取 SnsObject 列表字段的泛型实参。 */
-    private fun rawGeneric(owner: Class<*>?, fieldName: String): String {
-        if (owner == null) return "no-class"
-        var current: Class<*>? = owner
-        while (current != null && current != Any::class.java) {
-            try {
-                val field: Field = current.getDeclaredField(fieldName)
-                return field.type.name + " / " + field.genericType
-            } catch (_: Throwable) {
-                current = current.superclass
-            }
-        }
-        return "absent"
     }
 
     private fun nodeClassOf(owner: Class<*>?, fieldName: String): Class<*>? {
@@ -337,11 +322,6 @@ internal object SnsFakeSupport {
             hookLikeUserNames(featureContext)
             return
         }
-        for (line in SnsHostAccess.probeStringMethods(contacts)) {
-            XLog.i(TAG, "取名候选 $line")
-        }
-        // 这几个方法本身就是 ContactsStorage 的实例方法，微信渲染一次朋友圈就会调，
-        // 顺手把 thisObject 记下来，比等构造器钩子可靠。
         val remember: (Any?) -> Unit = { owner ->
             if (owner != null && contactsStorage == null && contacts.isInstance(owner)) {
                 contactsStorage = owner
@@ -366,31 +346,6 @@ internal object SnsFakeSupport {
                 XLog.i(TAG, "取名方法：${method.name}")
             }
         }
-        var friends = 0
-        for (method in SnsHostAccess.friendChecks(contacts)) {
-            try {
-                val handle = featureContext.hooks.hook(
-                        method,
-                        XposedInterface.Hooker { chain ->
-                            remember(chain.thisObject)
-                            val args = chain.args
-                            if (args.size == 1 && args[0] is String &&
-                                    SnsFakePersonas.isFake(args[0] as String)
-                            ) {
-                                return@Hooker true
-                            }
-                            chain.proceed()
-                        },
-                        "x.fake_sns.is_friend"
-                )
-                if (handle != null) {
-                    friends++
-                    XLog.i(TAG, "好友判断方法：${method.name}")
-                }
-            } catch (throwable: Throwable) {
-                XLog.w(TAG, "好友判断 Hook 失败 ${method.name}: ${XLog.errorType(throwable)}")
-            }
-        }
         var lookups = 0
         for (method in SnsHostAccess.contactLookups(contacts)) {
             try {
@@ -399,10 +354,10 @@ internal object SnsFakeSupport {
                         XposedInterface.Hooker { chain ->
                             remember(chain.thisObject)
                             val args = chain.args
-                            if (args.size == 1 && args[0] is String &&
-                                    SnsFakePersonas.isFake(args[0] as String)
-                            ) {
-                                return@Hooker null
+                            val username = args.singleOrNull() as? String
+                            val name = SnsFakeStore.fakeName(hostContext(), username)
+                            if (username != null && name != null) {
+                                SnsFakeIdentity.contact(method.returnType, username, name)?.let { return@Hooker it }
                             }
                             chain.proceed()
                         },
@@ -418,7 +373,7 @@ internal object SnsFakeSupport {
         }
         XLog.i(
                 TAG,
-                "假人取名 Hook 安装 ${names + friends + lookups} 个（取名=$names 好友=$friends 查询=$lookups）"
+                "假人取名 Hook 安装 ${names + lookups} 个（取名=$names 查询=$lookups）"
         )
         hookSnsCommentName(featureContext)
         hookLikeUserNames(featureContext)
@@ -447,9 +402,6 @@ internal object SnsFakeSupport {
                                 if (fake != null) {
                                     val patched = args.toTypedArray()
                                     patched[1] = fake
-                                    if (LIKE_NAME_DUMPS.getAndIncrement() < 5) {
-                                        XLog.i(TAG, "赞行元组改写：ID=$username，昵称长度=${fake.length}")
-                                    }
                                     return@Hooker chain.proceed(patched)
                                 }
                             }
@@ -527,9 +479,6 @@ internal object SnsFakeSupport {
             val fake = SnsFakeStore.fakeName(hostContext(), username)
             if (fake != null) {
                 parts[1] = fake
-                if (LIKE_NAME_DUMPS.getAndIncrement() < 5) {
-                    XLog.i(TAG, "赞行名字改写：ID=$username，昵称长度=${fake.length}")
-                }
             }
         }
     }
@@ -556,11 +505,9 @@ internal object SnsFakeSupport {
                         val result = chain.proceed()
                         val args = chain.args
                         if (args.isEmpty() || args[0] == null) return@Hooker result
-                        val username = readField(args[0]!!, "d")
-                        if (username !is String) return@Hooker result
+                        val username = SnsFakeCodec.username(args[0]!!)
                         val fake = SnsFakeStore.fakeName(hostContext(), username)
                         if (fake != null) {
-                            XLog.i(TAG, "评论行名字命中，昵称长度=${fake.length}")
                             return@Hooker fake
                         }
                         result
@@ -581,14 +528,9 @@ internal object SnsFakeSupport {
                         val result = chain.proceed()
                         val args = chain.args
                         if (args.isEmpty() || args[0] == null) return@Hooker result
-                        val username = readField(args[0]!!, "d")
-                        if (username !is String) return@Hooker result
+                        val username = SnsFakeCodec.username(args[0]!!)
                         val fake = SnsFakeStore.fakeName(hostContext(), username)
                         if (fake != null) {
-                            // 这行每次渲染都会走到，只记前几次，避免刷屏。
-                            if (COMMENT_NAME_DUMPS.getAndIncrement() < 5) {
-                                XLog.i(TAG, "互动区作者名命中，昵称长度=${fake.length}")
-                            }
                             return@Hooker fake
                         }
                         result
@@ -605,7 +547,8 @@ internal object SnsFakeSupport {
     private fun onMenuCreated(args: List<Any?>, owner: Any?) {
         val like = enabled(FEATURE_LIKE)
         val comment = enabled(FEATURE_COMMENT)
-        if (!like && !comment) return
+        val forward = enabled(FEATURE_FORWARD)
+        if (!like && !comment && !forward) return
         LAST_TARGET.capture(null)
         val menu = MenuSupport.menuOf(args) ?: return
         val anchor = MenuSupport.viewOf(args)
@@ -623,60 +566,98 @@ internal object SnsFakeSupport {
             )
             return
         }
-        LAST_TARGET.capture(Target(snsId, info, anchor, UiSupport.activityOf(anchor) ?: XActivity.current()))
+        val target = Target(snsId, info, anchor, menuActivity(anchor, owner, args))
+        LAST_TARGET.capture(target)
 
         val order = 300
-        if (like && !MenuSupport.hasTitle(menu, TITLE_LIKE)) {
-            MenuSupport.attach(
+        if (like) {
+            menuDispatch.bind(MenuSupport.attach(
                     menu, anchor, MENU_LIKE_ID, order, TITLE_LIKE,
                     listOf("icons_filled_like"), null, false
-            )
+            ), target)
         }
-        if (comment && !MenuSupport.hasTitle(menu, TITLE_COMMENT)) {
-            MenuSupport.attach(
+        if (comment) {
+            menuDispatch.bind(MenuSupport.attach(
                     menu, anchor, MENU_COMMENT_ID, order + 1, TITLE_COMMENT,
                     listOf("icons_filled_comment"), null, false
-            )
+            ), target)
+        }
+        if (forward && !MenuSupport.hasTitle(menu, TITLE_FORWARD)) {
+            menuDispatch.bind(MenuSupport.attach(
+                    menu, anchor, MENU_FORWARD_ID, order + 2, TITLE_FORWARD,
+                    listOf("icons_filled_share"), null, false
+            ), target)
         }
         XLog.i(TAG, "朋友圈伪互动菜单已就绪 动态 $snsId，菜单：" + MenuSupport.titles(menu))
     }
 
-    private fun onMenuClicked(itemId: Int) {
-        val target = validTarget()
+    private fun onMenuClicked(action: SnsMenuDispatch.Action, target: Target?) {
         if (target == null) {
             toast("这条动态已失效，请重新长按")
             return
         }
-        val activity = target.activity ?: XActivity.current()
+        val activity = target.activity?.takeUnless { it.isFinishing || it.isDestroyed }
+                ?: XActivity.current()?.takeUnless { it.isFinishing || it.isDestroyed }
         if (activity == null) {
             toast("当前页面不可用")
             return
         }
-        if (itemId == MENU_LIKE_ID) {
-            if (!enabled(FEATURE_LIKE)) return
-            val defaultCount = XSettings.snsFakeLikeCount(
-                    activity.getSharedPreferences(XSettings.FILE_NAME, Context.MODE_PRIVATE)
-            )
-            SnsFakeDialogs.showLike(
-                    activity,
-                    target.snsId,
-                    defaultCount,
-                    { count -> randomLikes(activity, target, count) },
-                    { clearLikes(activity, target) }
-            )
-        } else {
-            if (!enabled(FEATURE_COMMENT)) return
-            // 好友池要先读通讯录，放到后台，读完再弹窗，提交时昵称才不会全变假人。
-            Thread({
-                val pool = SnsFakeContacts.load(loader)
-                activity.runOnUiThread {
-                    if (activity.isFinishing) return@runOnUiThread
-                    SnsFakeDialogs.showComment(activity, target.snsId, pool) { summary ->
-                        apply(target, summary)
-                    }
-                }
-            }, "x-fake-comment-pool").start()
+        val feature = when (action) {
+            SnsMenuDispatch.Action.LIKE -> FEATURE_LIKE
+            SnsMenuDispatch.Action.COMMENT -> FEATURE_COMMENT
+            SnsMenuDispatch.Action.FORWARD -> FEATURE_FORWARD
         }
+        if (!enabled(feature)) return
+        if (action == SnsMenuDispatch.Action.FORWARD) {
+            SnsForwardRuntime.open(activity, target)
+            return
+        }
+        val featureContext = context ?: return
+        val account = com.x.host.SelfAccount.wxid(activity)
+        Thread({
+            val pool = runCatching { SnsFakeContacts.load(featureContext, account) }.getOrElse {
+                XLog.e(TAG, "朋友圈好友读取失败", it)
+                emptyArray()
+            }
+            menuMain.post {
+                if (activity.isFinishing || activity.isDestroyed || !enabled(feature) ||
+                        com.x.host.SelfAccount.wxid(activity) != account) return@post
+                try {
+                    if (action == SnsMenuDispatch.Action.LIKE) {
+                        val defaultCount = XSettings.snsFakeLikeCount(
+                                activity.getSharedPreferences(XSettings.FILE_NAME, Context.MODE_PRIVATE)
+                        )
+                        SnsFakeDialogs.showLike(activity, target.snsId, defaultCount, pool,
+                                { count, selected -> randomLikes(activity, target, pool, count, selected) },
+                                { clearLikes(activity, target) })
+                    } else {
+                        SnsFakeDialogs.showComment(activity, target.snsId, pool) { summary -> apply(target, summary) }
+                    }
+                } catch (error: Throwable) {
+                    menuFailure(error)
+                }
+            }
+        }, "x-fake-sns-pool").start()
+    }
+
+    private fun menuFailure(error: Throwable) {
+        XLog.e(TAG, "朋友圈菜单操作失败", error)
+        toast("打开朋友圈弹窗失败，请查看日志")
+    }
+
+    private fun menuActivity(anchor: View?, owner: Any?, args: List<Any?>): Activity? {
+        fun unwrap(context: Context?): Activity? {
+            var current = context
+            val visited = Collections.newSetFromMap(IdentityHashMap<Context, Boolean>())
+            while (current != null && visited.add(current)) {
+                if (current is Activity) return current.takeUnless { it.isFinishing || it.isDestroyed }
+                current = (current as? ContextWrapper)?.baseContext
+            }
+            return null
+        }
+        return unwrap(anchor?.context) ?: unwrap(owner as? Context)
+                ?: args.firstNotNullOfOrNull { unwrap(it as? Context) }
+                ?: XActivity.current()?.takeUnless { it.isFinishing || it.isDestroyed }
     }
 
     /** 清空这条动态的全部伪点赞。 */
@@ -700,45 +681,36 @@ internal object SnsFakeSupport {
     }
 
     /** 按弹窗里选的人数凑伪集赞：先挑没点过的真好友，不够的用假人补齐。 */
-    private fun randomLikes(activity: Activity, target: Target, want: Int) {
+    private fun randomLikes(
+            activity: Activity,
+            target: Target,
+            pool: Array<Array<String>>,
+            want: Int,
+            selected: Set<String>
+    ) {
         Thread({
-            val pool = SnsFakeContacts.load(loader)
-            activity.runOnUiThread {
-                if (activity.isFinishing) return@runOnUiThread
-                XSettings.setStringValue(
-                        activity.getSharedPreferences(XSettings.FILE_NAME, Context.MODE_PRIVATE),
-                        XSettings.KEY_SNS_FAKE_LIKE_COUNT,
-                        want.toString()
-                )
-                val entry = SnsFakeStore.read(activity, target.snsId)
-                val existing = HashSet<String>()
-                for (like in entry.likes) existing.add(like.wxId)
-                val candidates = ArrayList<Array<String>>()
-                for (row in pool) {
-                    if (!existing.contains(row[0])) candidates.add(row)
-                }
-                Collections.shuffle(candidates)
-                var added = 0
-                for (row in candidates) {
-                    if (added >= want) break
-                    entry.likes.add(SnsFakeStore.Like(row[0], row[1]))
-                    added++
-                }
-                while (added < want) {
-                    val name = SnsFakePersonas.randomName()
-                    entry.likes.add(
-                            SnsFakeStore.Like(SnsFakePersonas.randomWxId(), name)
-                    )
-                    added++
-                }
-                if (!SnsFakeStore.write(activity, target.snsId, entry)) {
-                    toast("保存账本失败，请重试")
-                    return@runOnUiThread
-                }
-                val real = minOf(want, candidates.size)
-                XLog.i(TAG, "随机伪集赞：新增 $added 人，真好友 $real、假人 ${added - real}")
-                apply(target, "已添加 $added 个伪点赞（真好友 $real、假人 ${added - real}）")
+            val count = want.coerceIn(0, SnsFakeGeneration.MAX_PER_SUBMIT)
+            XSettings.setStringValue(
+                    activity.getSharedPreferences(XSettings.FILE_NAME, Context.MODE_PRIVATE),
+                    XSettings.KEY_SNS_FAKE_LIKE_COUNT,
+                    count.toString()
+            )
+            val entry = SnsFakeStore.read(activity, target.snsId)
+            val existing = entry.likes.mapTo(hashSetOf()) { it.wxId }
+            val source = RAW_CACHE[target.snsId] ?: snsObjectBytes(latestInfo(target))
+            existing.addAll(SnsFakeCodec.realLikeUsers(loader, source))
+            val additions = SnsFakeGeneration.likes(pool, existing, count, selected)
+            for (person in additions) entry.likes.add(SnsFakeStore.Like(person.wxId, person.displayName))
+            if (additions.isEmpty()) {
+                toastOnUi(activity, "所选好友已点赞，没有新增伪点赞")
+                return@Thread
             }
+            if (!SnsFakeStore.write(activity, target.snsId, entry)) {
+                toastOnUi(activity, "保存账本失败，请重试")
+                return@Thread
+            }
+            val real = additions.count { !SnsFakePersonas.isFake(it.wxId) }
+            apply(target, "已添加 ${additions.size} 个伪点赞（真好友 $real、假人 ${additions.size - real}）")
         }, "x-fake-like").start()
     }
 
@@ -1207,8 +1179,6 @@ internal object SnsFakeSupport {
         return null
     }
 
-    private fun validTarget(): Target? = LAST_TARGET.current()
-
     /** 从菜单回调的对象图里按类名找目标：先看 view/tag，再看父链，最后看 owner 和参数。 */
     private fun findByClass(
             anchor: View?,
@@ -1330,6 +1300,11 @@ internal object SnsFakeSupport {
                         current.config,
                         XConfig.KEY_FAKE_SNS_COMMENT,
                         XConfig.DEFAULT_FAKE_SNS_COMMENT
+                )
+                FEATURE_FORWARD -> FeatureSwitch.on(
+                        current.config,
+                        XConfig.KEY_FAKE_SNS_FORWARD,
+                        XConfig.DEFAULT_FAKE_SNS_FORWARD
                 )
                 else -> false
             }

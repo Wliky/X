@@ -9,10 +9,12 @@ internal data class RedPacketMessageInfo(val sendId: String, val nativeUrl: Stri
 
 /** 后台红包请求所需的消息参数。 */
 internal object RedPacketMessageParser {
-    fun parse(message: ChatBinding.MessageInfo): RedPacketMessageInfo? {
-        if (message.isSend == 1) return null
+    fun parse(message: ChatBinding.MessageInfo, owner: String = "", grabSelf: Boolean = false): RedPacketMessageInfo? {
+        if (!PaymentPolicy.acceptsCard(message.type, message.isSend, PaymentKind.RED_PACKET, grabSelf)) return null
+        if (message.isSend == 1 && owner.isBlank()) return null
         val content = message.content.orEmpty()
         val body = MessageXml.bodyOf(content, message.isSend)
+        if (MessageXml.isTransfer(body)) return null
         val url = MessageXml.xmlTag(body, "nativeurl")
         if (url.isBlank()) return null
         val query = runCatching {
@@ -24,7 +26,9 @@ internal object RedPacketMessageParser {
         val id = query["sendid"].orEmpty().ifBlank { MessageXml.xmlTag(body, "sendid") }
         val talker = message.talker.orEmpty()
         if (id.isBlank() || talker.isBlank()) return null
-        val sender = MessageXml.xmlTag(body, "fromusername").ifBlank { query["sendusername"].orEmpty() }
+        val sender = if (message.isSend == 1) owner else MessageXml.xmlTag(body, "fromusername")
+                .ifBlank { query["sendusername"].orEmpty() }
+                .ifBlank { message.sender.orEmpty() }
                 .ifBlank { MessageXml.groupPrefix(content, message.isSend)?.removeSuffix(":\n").orEmpty() }.ifBlank { talker }
         return RedPacketMessageInfo(id, url, talker, sender, query["msgtype"]?.toIntOrNull() ?: 1,
                 query["channelid"]?.toIntOrNull() ?: 1, MessageXml.xmlTag(body, "headimgurl"),

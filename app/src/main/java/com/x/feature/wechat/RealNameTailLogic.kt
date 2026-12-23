@@ -82,6 +82,43 @@ object RealNameTailLogic {
         return "*".repeat(if (hidden < 1) 1 else hidden) + tail
     }
 
+    /** 群昵称显示依赖模块及实名主功能的有效开关与昵称子开关。 */
+    fun groupNicknameEnabled(mainEnabled: Boolean, nicknameEnabled: Boolean): Boolean =
+            mainEnabled && nicknameEnabled
+
+    /** 群昵称实名掩码前缀的替换配置。 */
+    data class NicknameStyle(val replacement: String = "")
+
+    /** 群昵称展示值：前导星号数量不区分，统一替换为一个自定义前缀。 */
+    fun nicknameDisplay(raw: String?, style: NicknameStyle): String {
+        val text = display(raw)
+        if (text.isEmpty()) return ""
+        var stars = 0
+        while (stars < text.length && text[stars] == '*') stars++
+        if (stars == 0) return text
+        val replacement = style.replacement.trim()
+        if (replacement.isEmpty()) return text
+        return replacement + text.substring(stars)
+    }
+
+    /** 群昵称后缀：半角括号包裹展示值，前面留一个空格与昵称分隔。 */
+    fun nicknameSuffix(
+            nickname: CharSequence,
+            cachedName: String?,
+            enabled: Boolean,
+            style: NicknameStyle = NicknameStyle()
+    ): String {
+        if (!enabled || nickname.isBlank()) return ""
+        val name = nicknameDisplay(cachedName, style)
+        if (name.isEmpty()) return ""
+        val decorated = "($name)"
+        return if (nickname.endsWith(decorated)) "" else " $decorated"
+    }
+
+    /** 昵称文本仍是本次绑定保存的实例与内容。 */
+    fun ownsNicknameText(current: CharSequence, displayed: CharSequence, applied: CharSequence): Boolean =
+            current === displayed && current.contentEquals(applied)
+
     /** 形状检查：等价于 [acceptable] 非空，保留旧名供调用方使用。 */
     fun looksLikeName(value: String): Boolean = acceptable(value).isNotEmpty()
 

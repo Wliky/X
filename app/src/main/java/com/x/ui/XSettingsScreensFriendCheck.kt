@@ -13,7 +13,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.x.config.XSettings
 import com.x.feature.wechat.FriendCheckFeature
 import com.x.feature.wechat.FriendCheckLogic
 import com.x.feature.wechat.FriendCheckRuntime
@@ -51,8 +50,8 @@ internal fun FriendCheckDetailScreen(
     }
 
     XPage(scrollBehavior, topInset = topInset, contentBottomPadding = contentBottomPadding) {
-        unavailableNotice(feature, "当前宿主版本里没有找到好友检测所需的接口。")
-        group {
+        unavailableNotice(feature, "未找到好友检测接口。")
+        group(title = "开关") {
             XSwitchRow(
                     title = feature.title,
                     summary = "逐个检测好友关系，进度自动保存",
@@ -97,7 +96,7 @@ internal fun FriendCheckDetailScreen(
                             snapshot.preparing -> "正在获取好友列表"
                             running -> "当前请求完成后暂停并保存进度"
                             resumable -> "继续检测剩余好友"
-                            else -> "检测全部好友，单个请求间隔 1.5～2.5 秒"
+                            else -> "逐个检测全部好友"
                         },
                         icon = if (running || snapshot.preparing) XIcons.Clock else XIcons.Search,
                         enabled = controlsEnabled && (!busy || snapshot.preparing),
@@ -127,7 +126,7 @@ internal fun FriendCheckDetailScreen(
             group(title = "批量操作") {
                 XArrowRow(
                         title = "一键添加标签",
-                        summary = "为已删除、疑删除好友追加标签「${XSettings.DEFAULT_FRIEND_CHECK_TAG_NAME}」，保留原有标签",
+                        summary = "追加标签并保留原有标签",
                         icon = XIcons.Tag,
                         enabled = controlsEnabled && !busy && !snapshot.running,
                         onClick = {

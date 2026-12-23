@@ -11,7 +11,8 @@ import android.provider.MediaStore
 import android.provider.OpenableColumns
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -111,8 +112,8 @@ internal fun ScheduledSendDetailScreen(
     )
 
     XPage(scrollBehavior, topInset = topInset, contentBottomPadding = contentBottomPadding) {
-        unavailableNotice(feature, "当前微信版本缺少定时发送所需接口。")
-        group {
+        unavailableNotice(feature, "缺少定时发送所需接口。")
+        group(title = "开关") {
             XSwitchRow(
                     title = feature.title,
                     summary = feature.summary,
@@ -533,6 +534,7 @@ internal fun ScheduledSendEditorDialog(
                     }
                 }
         ) {
+            if (draft.result.isNotBlank()) XDialogSummary("上次结果：${draft.result}")
             XArrowRow(
                     title = "会话",
                     summary = sessionSummary(draft.targets),
@@ -622,10 +624,9 @@ internal fun ScheduledSendEditorDialog(
                 )
                 ScheduledSendLogic.Repeat.DAILY, ScheduledSendLogic.Repeat.WEEKLY -> {
                     if (draft.plan.repeat == ScheduledSendLogic.Repeat.WEEKLY) {
-                        FlowRow(
+                        Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             (1..7).forEach { day ->
                                 val selected = day in draft.plan.weekdays
@@ -636,7 +637,11 @@ internal fun ScheduledSendEditorDialog(
                                             draft = draft.copy(plan = draft.plan.copy(weekdays = weekdays))
                                             message = ""
                                         },
-                                        selected = selected
+                                        modifier = Modifier.weight(1f),
+                                        selected = selected,
+                                        minWidth = 0.dp,
+                                        minHeight = 40.dp,
+                                        insideMargin = PaddingValues(horizontal = 4.dp)
                                 ) {
                                     Text(
                                             text = "周" + ScheduledSendLogic.weekdayLabel(day),
@@ -731,8 +736,7 @@ private fun ScheduledTaskRows(
     val busy = pending || task.retrySlot != 0L
     XArrowRow(
             title = ScheduledSendLogic.planSummary(task.plan),
-            summary = "${task.targets.size} 个会话 · ${segmentsSummary(task.segments)}" +
-                    if (task.result.isNotBlank()) " · " + task.result else "",
+            summary = "${task.targets.size} 会话 · ${segmentsSummary(task.segments)}",
             value = taskStatusText(task),
             icon = taskIcon(task),
             enabled = editable && !busy,
