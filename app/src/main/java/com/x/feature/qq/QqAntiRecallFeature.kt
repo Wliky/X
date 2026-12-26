@@ -10,7 +10,6 @@ import com.x.compat.qq.QqGrayTip
 import com.x.compat.qq.QqProto
 import com.x.config.ConfigSource
 import com.x.config.XConfig
-import com.x.core.Reflect
 import com.x.core.XLog
 import com.x.diagnostics.FeatureCapability
 import com.x.diagnostics.XDiagnostics
@@ -377,9 +376,7 @@ class QqAntiRecallFeature : Feature {
                             val holder = chain.thisObject
                             if (holder != null) {
                                 // 行绑定拿到的是 AIO 消息项，字段都在它包着的消息记录上。
-                                val item = Reflect.methodOrNull(
-                                        holder.javaClass, QqTargets.BUBBLE_MESSAGE
-                                )?.invoke(holder)
+                                val item = QqAccess.bubbleMessage(holder)
                                 val record = QqAccess.msgRecord(loader, item)
                                 if (record != null) {
                                     remember(loader, record)
@@ -506,8 +503,9 @@ class QqAntiRecallFeature : Feature {
         if (!revoke && !QqAccess.isAnyGrayTip(loader, record)) return false
         val live = (if (id != 0L) CACHE[id] else null) ?: BY_SEQ[peer to seq]
         val cached = live ?: reloaded(loader, id, peer, seq)
+        // 历史消息未被本进程缓存或存档时保持宿主原灰条，属于正常情况，只记调试日志。
         if (cached == null) {
-            XLog.w(TAG, "灰条无原文：消息号=$id 序号=$seq 来源=$from 会话长度=${peer.length} 撤回元素=$revoke 类型=${QqAccess.msgType(loader, record)}")
+            XLog.d(TAG, "灰条保持原样：无原文，消息号=$id 序号=$seq 来源=$from 会话长度=${peer.length} 撤回元素=$revoke 类型=${QqAccess.msgType(loader, record)}")
             return false
         }
         if (cached.elements.isEmpty()) return false
@@ -515,7 +513,7 @@ class QqAntiRecallFeature : Feature {
         // 按它还原只会把图片 / 视频变成一条假文本。
         if (!cached.plainText && !QqAccess.isTextType(cached.type, cached.subType) &&
                 QqAccess.isPlainText(cached.elements)) {
-            XLog.w(TAG, "存档只有占位文本，跳过还原：消息号 $id，序号 $seq，类型 ${cached.type}/${cached.subType}")
+            XLog.d(TAG, "灰条保持原样：存档只有占位文本，消息号=$id 序号=$seq 类型=${cached.type}/${cached.subType}")
             return false
         }
         val cachedPeer = cached.peer
@@ -1051,7 +1049,7 @@ class QqAntiRecallFeature : Feature {
             }
             if (!ok) {
                 // 两条灰条通道都不可用时退回本地消息：它进消息库，重启后提示仍在。
-                ok = QqAccess.insertLocalText(loader, app, peer, chatType, text)
+                ok = QqAccess.insertLocalText(loader, app, peer, chatType, text, onResult)
             }
             if (!ok) {
                 settled.set(true)

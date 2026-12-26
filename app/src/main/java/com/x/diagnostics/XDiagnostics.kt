@@ -114,6 +114,13 @@ object XDiagnostics {
 
     private const val PROC_PREFIX = PREFIX + "proc_"
 
+    private const val SOURCE_INSTALL = "install"
+    private const val SOURCE_RUNTIME = "runtime"
+
+    /** 有效的问题来源：安装期钩子失败与运行期能力限制。 */
+    internal fun validIssueSource(source: String?): Boolean =
+            source == SOURCE_INSTALL || source == SOURCE_RUNTIME
+
     /** 单进程功能记录键：值为 `命中|失败|状态|错误|时间`，多进程各写各的。 */
     fun procKey(id: String, tag: String): String = PROC_PREFIX + id + "_" + tag
 
@@ -385,11 +392,13 @@ object XDiagnostics {
                         editor.putString(procKey(id), processTag())
                     }
                     val storedIssue = values[installationKey(id)] as? String
+                    val storedSource = values[issueSourceKey(id)] as? String
+                    val legacyIssue = !storedIssue.isNullOrEmpty() && !validIssueSource(storedSource)
                     val storedFailed = values[installationFailedKey(id)] as? Boolean ?: false
                     val storedDeferred = values[installationDeferredKey(id)] as? Boolean ?: false
                     val preserveIssue = authoritative &&
                             failed[id] == null && partial[id] == null && deferred[id] == null &&
-                            !storedIssue.isNullOrEmpty()
+                            !storedIssue.isNullOrEmpty() && validIssueSource(storedSource)
                     val effectiveError = failed[id] ?: partial[id] ?: deferred[id] ?:
                             if (preserveIssue) storedIssue.orEmpty() else ""
                     val effectiveFailed = failed.containsKey(id) || (preserveIssue && storedFailed)
@@ -407,17 +416,26 @@ object XDiagnostics {
                     if (authoritative) {
                         when {
                             failed.containsKey(id) -> editor.putString(installationKey(id), error)
-                                    .putString(issueSourceKey(id), "install")
+                                    .putString(issueSourceKey(id), SOURCE_INSTALL)
                                     .putBoolean(installationFailedKey(id), true)
                                     .putBoolean(installationDeferredKey(id), false)
                             partial.containsKey(id) -> editor.putString(installationKey(id), error)
-                                    .putString(issueSourceKey(id), "install")
+                                    .putString(issueSourceKey(id), SOURCE_INSTALL)
                                     .putBoolean(installationFailedKey(id), false)
                                     .putBoolean(installationDeferredKey(id), false)
                             deferred.containsKey(id) -> editor.putString(installationKey(id), error)
-                                    .putString(issueSourceKey(id), "install")
+                                    .putString(issueSourceKey(id), SOURCE_INSTALL)
                                     .putBoolean(installationFailedKey(id), false)
                                     .putBoolean(installationDeferredKey(id), true)
+                            preserveIssue -> Unit
+                            else -> editor.remove(installationKey(id))
+                                    .remove(issueSourceKey(id))
+                                    .remove(installationFailedKey(id))
+                                    .remove(installationDeferredKey(id))
+                                    .remove(errorKey(id))
+                        }
+                        if (legacyIssue) {
+                            rewriteLegacyProc(editor, values, id, storedIssue.orEmpty())
                         }
                         editor.putString(stateKey(id), state.name)
                         if (blocking.isNotEmpty()) {
@@ -428,9 +446,9 @@ object XDiagnostics {
                         } else {
                             editor.remove(blockedKey(id))
                         }
-                        when {
-                            failed.containsKey(id) || partial.containsKey(id) || deferred.containsKey(id) ->
-                                editor.putString(errorKey(id), error)
+                        if (failed.containsKey(id) || partial.containsKey(id) || deferred.containsKey(id) ||
+                                preserveIssue) {
+                            editor.putString(errorKey(id), error)
                         }
                     }
                     updateProc(
@@ -450,6 +468,29 @@ object XDiagnostics {
         }
     }
 
+    /** 旧来源问题不再作为有效记录，把同文本的进程残留复位，避免多进程汇总继续报异常。 */
+    private fun rewriteLegacyProc(
+            editor: SharedPreferences.Editor,
+            values: Map<String, *>,
+            id: String,
+            issue: String
+    ) {
+        val prefix = PROC_PREFIX + id + "_"
+        val text = issue.replace('|', ';')
+        for ((key, value) in values) {
+            if (!key.startsWith(prefix)) continue
+            val parts = (value as? String)?.split('|') ?: continue
+            if (parts.size < 5 || parts[3] != text) continue
+            val state = parts[2]
+            if (state != HealthState.ERROR.name && state != HealthState.PARTIAL.name &&
+                    state != HealthState.DEFERRED.name) continue
+            editor.putString(
+                    key,
+                    parts[0] + "|" + parts[1] + "|" + HealthState.READY.name + "||" + parts[4]
+            )
+        }
+    }
+
     /** 更新开关状态并保留未恢复的安装异常。 */
     fun setEnabled(preferences: SharedPreferences?, id: String, enabled: Boolean) {
         if (preferences == null) return
@@ -461,18 +502,26 @@ object XDiagnostics {
                 val editor = preferences.edit()
                 val previous = HealthState.from(preferences.getString(stateKey(id), null).orEmpty())
                 val issue = preferences.getString(installationKey(id), null)
+                val source = preferences.getString(issueSourceKey(id), null)
+                val validIssue = !issue.isNullOrEmpty() && validIssueSource(source)
                 val blocked = preferences.getString(blockedKey(id), null)
                 val state = when {
                     !blocked.isNullOrEmpty() -> HealthState.TARGET_MISSING
-                    !issue.isNullOrEmpty() && preferences.getBoolean(installationFailedKey(id), false) -> HealthState.ERROR
-                    !issue.isNullOrEmpty() && preferences.getBoolean(installationDeferredKey(id), false) -> HealthState.DEFERRED
-                    !issue.isNullOrEmpty() -> HealthState.PARTIAL
+                    validIssue && preferences.getBoolean(installationFailedKey(id), false) -> HealthState.ERROR
+                    validIssue && preferences.getBoolean(installationDeferredKey(id), false) -> HealthState.DEFERRED
+                    validIssue -> HealthState.PARTIAL
                     !enabled -> HealthState.DISABLED
                     previous == HealthState.TRIGGERED -> HealthState.TRIGGERED
                     else -> HealthState.READY
                 }
                 editor.putString(stateKey(id), state.name)
-                if (enabled && issue.isNullOrEmpty()) editor.remove(errorKey(id))
+                if (!validIssue) {
+                    editor.remove(installationKey(id))
+                            .remove(issueSourceKey(id))
+                            .remove(installationFailedKey(id))
+                            .remove(installationDeferredKey(id))
+                            .remove(errorKey(id))
+                }
                 editor.apply()
             } catch (_: Throwable) {
             }
@@ -483,7 +532,7 @@ object XDiagnostics {
         recordFeatureIssue(
                 preferences, id,
                 "${if (required) "必需" else "辅助"}钩子安装失败：$hook",
-                required, source = "install"
+                required, source = SOURCE_INSTALL
         )
     }
 
@@ -560,7 +609,7 @@ object XDiagnostics {
     /** 安装重试前记录旧安装问题。 */
     fun installationIssue(preferences: SharedPreferences?, id: String): String? = synchronized(storageLock) {
         try {
-            if (preferences?.getString(issueSourceKey(id), null) == "install") {
+            if (preferences?.getString(issueSourceKey(id), null) == SOURCE_INSTALL) {
                 preferences.getString(installationKey(id), null)
             } else null
         } catch (_: Throwable) { null }
@@ -649,13 +698,14 @@ object XDiagnostics {
                     }
                     val previousState = current.getString(stateKey(counter.id), null)
                     val installationIssue = current.getString(installationKey(counter.id), null)
+                    val issueSource = current.getString(issueSourceKey(counter.id), null)
+                    val validIssue = !installationIssue.isNullOrEmpty() && validIssueSource(issueSource)
                     val state = when {
                         counter.failures != null && !counter.service -> HealthState.ERROR.name
                         counter.hits != null -> when {
-                            previousState == HealthState.PARTIAL.name || previousState == HealthState.DEFERRED.name ->
-                                previousState
-                            previousState == HealthState.ERROR.name && !installationIssue.isNullOrEmpty() ->
-                                previousState
+                            validIssue && (previousState == HealthState.PARTIAL.name ||
+                                    previousState == HealthState.DEFERRED.name ||
+                                    previousState == HealthState.ERROR.name) -> previousState
                             else -> HealthState.TRIGGERED.name
                         }
                         else -> null

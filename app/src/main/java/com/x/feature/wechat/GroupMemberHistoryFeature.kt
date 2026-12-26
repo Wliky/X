@@ -103,6 +103,7 @@ class GroupMemberHistoryFeature : Feature {
             return
         }
         if (ProfileRows.find(screen, ROW_KEY) != null) {
+            FeatureCapability.clearRuntime(spec.id, "群成员历史入口插入失败")
             ProfileRows.clearIssue(diagnostics, spec.id)
             ProfileRows.order(screen)
             ProfileRows.bind(activity, ROW_TITLE) { open(activity) }
@@ -117,6 +118,7 @@ class GroupMemberHistoryFeature : Feature {
             ProfileRows.reportIssue(screen, diagnostics, spec.id, "插入")
             return
         }
+        FeatureCapability.clearRuntime(spec.id, "群成员历史入口插入失败")
         ProfileRows.clearIssue(diagnostics, spec.id)
         XLog.i(
                 TAG,

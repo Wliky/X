@@ -119,12 +119,6 @@ object WeChatSymbols {
     /** 文件系统服务。 */
     val VFS_SERVICE get() = name("ep3.u0")
 
-    /** 宿主插件服务提供者是否可用。 */
-    fun pluginServiceAvailable(loader: ClassLoader): Boolean {
-        val provider = Reflect.classOf(name("fi5.n0"), loader) ?: return false
-        return Reflect.methodUp(provider, "c", Class::class.java)?.let(Reflect::isStatic) == true
-    }
-
     /** 宿主插件服务实例。 */
     internal fun pluginService(loader: ClassLoader, type: Class<*>): Any? {
         val provider = Reflect.classOf(name("fi5.n0"), loader) ?: return null
@@ -189,29 +183,60 @@ object WeChatSymbols {
             val probe: Probe? = null
     )
 
+    private const val ID_MESSAGE_SERVICE = "wechat_symbol_message_service"
+    private const val ID_SERVICE_LOCATOR = "wechat_symbol_service_locator"
+    private const val ID_MESSAGE_ENTITY = "wechat_symbol_message_entity"
+    private const val ID_EMOJI_DECODER = "wechat_symbol_emoji_decoder"
+    private const val ID_QUOTE_SENDER = "wechat_symbol_quote_sender"
+    private const val ID_VOICE_INFO = "wechat_symbol_voice_info"
+    private const val ID_VOICE_SCENE = "wechat_symbol_voice_scene"
+    private const val ID_VOICE_FILE = "wechat_symbol_voice_file"
+    private const val ID_VOICE_PATH = "wechat_symbol_voice_path"
+    private const val ID_VOICE_MESSAGE = "wechat_symbol_voice_message"
+    private const val ID_VOICE_STORAGE = "wechat_symbol_voice_storage"
+    private const val ID_SEND_QUEUE = "wechat_symbol_send_queue"
+    private const val ID_CURRENT_USER = "wechat_symbol_current_user"
+    private const val ID_SCENE_BASE = "wechat_symbol_scene_base"
+    private const val ID_QUEUE_IMPL = "wechat_symbol_queue_impl"
+    private const val ID_VFS_SERVICE = "wechat_symbol_vfs_service"
+    private const val ID_VFS_PROVIDER = "wechat_symbol_vfs_provider"
+    private const val ID_VFS_CONTEXT = "wechat_symbol_vfs_context"
+    private const val ID_VFS_PATH = "wechat_symbol_vfs_path"
+    private const val ID_VFS_FILE = "wechat_symbol_vfs_file"
+
     private val ENTRIES = listOf(
-            Entry("wechat_symbol_message_service", "消息服务", "com.tencent.mm.plugin.messenger.foundation.h2"),
-            Entry("wechat_symbol_service_locator", "服务定位表", "zp0.j1", Probe("b", 0)),
-            Entry("wechat_symbol_message_entity", "消息实体", "com.tencent.mm.storage.f9", Probe("getType", 0)),
-            Entry("wechat_symbol_emoji_decoder", "表情解码器", "jr.a",
+            Entry(ID_MESSAGE_SERVICE, "消息服务", "com.tencent.mm.plugin.messenger.foundation.h2"),
+            Entry(ID_SERVICE_LOCATOR, "服务定位表", "zp0.j1", Probe("b", 0)),
+            Entry(ID_MESSAGE_ENTITY, "消息实体", "com.tencent.mm.storage.f9", Probe("getType", 0)),
+            Entry(ID_EMOJI_DECODER, "表情解码器", "jr.a",
                     Probe { type -> type.declaredMethods.any(::isEmojiDecoderMethod) }),
-            Entry("wechat_symbol_quote_sender", "引用发送入口", "com.tencent.mm.pluginsdk.model.app.k0"),
-            Entry("wechat_symbol_voice_info", "语音信息工具", "q71.e1"),
-            Entry("wechat_symbol_voice_scene", "语音发送场景", "q71.o"),
-            Entry("wechat_symbol_voice_file", "语音文件名工具", "q71.n1"),
-            Entry("wechat_symbol_voice_path", "语音路径识别", "q71.c1"),
-            Entry("wechat_symbol_voice_message", "语音消息对象", "q71.d1"),
-            Entry("wechat_symbol_voice_storage", "语音存储入口", "q71.w0"),
-            Entry("wechat_symbol_send_queue", "发送队列", "w41.i9"),
-            Entry("wechat_symbol_current_user", "当前账号", "w41.z1"),
-            Entry("wechat_symbol_scene_base", "队列场景基类", "com.tencent.mm.modelbase.n1"),
-            Entry("wechat_symbol_queue_impl", "队列实现", "com.tencent.mm.modelbase.s1"),
-            Entry("wechat_symbol_vfs_service", "文件系统服务", "ep3.u0"),
-            Entry("wechat_symbol_vfs_provider", "插件服务提供者", "fi5.n0", Probe("c", 1)),
-            Entry("wechat_symbol_vfs_context", "文件系统上下文", "jv5.x"),
-            Entry("wechat_symbol_vfs_path", "文件系统路径", "mc0.b", Probe("vfs_path_source", 3)),
-            Entry("wechat_symbol_vfs_file", "文件系统底层文件", "com.tencent.mm.vfs.z6", Probe("d", 3))
+            Entry(ID_QUOTE_SENDER, "引用发送入口", "com.tencent.mm.pluginsdk.model.app.k0"),
+            Entry(ID_VOICE_INFO, "语音信息工具", "q71.e1"),
+            Entry(ID_VOICE_SCENE, "语音发送场景", "q71.o"),
+            Entry(ID_VOICE_FILE, "语音文件名工具", "q71.n1"),
+            Entry(ID_VOICE_PATH, "语音路径识别", "q71.c1"),
+            Entry(ID_VOICE_MESSAGE, "语音消息对象", "q71.d1"),
+            Entry(ID_VOICE_STORAGE, "语音存储入口", "q71.w0"),
+            Entry(ID_SEND_QUEUE, "发送队列", "w41.i9"),
+            Entry(ID_CURRENT_USER, "当前账号", "w41.z1"),
+            Entry(ID_SCENE_BASE, "队列场景基类", "com.tencent.mm.modelbase.n1"),
+            Entry(ID_QUEUE_IMPL, "队列实现", "com.tencent.mm.modelbase.s1"),
+            Entry(ID_VFS_SERVICE, "文件系统服务", "ep3.u0"),
+            Entry(ID_VFS_PROVIDER, "插件服务提供者", "fi5.n0",
+                    Probe { type ->
+                        Reflect.methodUp(type, "c", Class::class.java)?.let(Reflect::isStatic) == true
+                    }),
+            Entry(ID_VFS_CONTEXT, "文件系统上下文", "jv5.x"),
+            Entry(ID_VFS_PATH, "文件系统路径", "mc0.b", Probe("vfs_path_source", 3)),
+            Entry(ID_VFS_FILE, "文件系统底层文件", "com.tencent.mm.vfs.z6", Probe("d", 3))
     )
+
+    private fun entryUsable(loader: ClassLoader, entry: Entry): Boolean {
+        val className = name(entry.base)
+        val type = runCatching { Class.forName(className, false, loader) }.getOrNull() ?: return false
+        val probe = entry.probe ?: return true
+        return hasMember(type, probe)
+    }
 
     /**
      * 把加载不到的符号登记为可选缺失。
@@ -221,12 +246,7 @@ object WeChatSymbols {
      */
     fun reportMissing(loader: ClassLoader, report: TargetReport) {
         for (entry in ENTRIES) {
-            val className = name(entry.base)
-            val type = runCatching { Class.forName(className, false, loader) }.getOrNull()
-            val probe = entry.probe
-            val usable = type != null &&
-                    (probe == null || hasMember(type, probe))
-            if (!usable) report.optionalMissing(entry.id, className, entry.label)
+            if (!entryUsable(loader, entry)) report.optionalMissing(entry.id, name(entry.base), entry.label)
         }
     }
 
@@ -234,7 +254,6 @@ object WeChatSymbols {
         probe.check?.let { check -> return runCatching { check(type) }.getOrDefault(false) }
         return when (probe.member) {
             "vfs_path_source" -> hasMethod(type, VFS_PATH_SOURCE, probe.params)
-            "vfs_path_target" -> hasMethod(type, VFS_PATH_TARGET, probe.params)
             else -> hasMethod(type, probe.member, probe.params)
         }
     }

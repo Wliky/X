@@ -1,7 +1,6 @@
 package com.x.ui
 
 import com.x.config.XSettings
-import com.x.diagnostics.FeatureCapability
 import com.x.diagnostics.FeatureHealth
 import com.x.diagnostics.HealthState
 import com.x.diagnostics.isIssue
@@ -232,14 +231,8 @@ internal fun FeatureUi.limited(): Boolean = switchEnabled && blockedReason.isBla
 
 internal fun FeatureUi.unavailable(): Boolean = if (limited()) false else hasIssue() || (!locked && !switchEnabled)
 
-/** 可选接口未适配的说明文字，去掉内部前缀。 */
-internal fun FeatureUi.limitationDetail(): String {
-    val raw = limitationReason.trim()
-    if (raw.isEmpty()) return ""
-    val prefix = FeatureCapability.PARTIAL_CHANGED
-    if (!raw.startsWith(prefix)) return raw
-    return raw.removePrefix(prefix).trimStart('：', ':', ' ').trim()
-}
+/** 可选接口未适配的说明文字。 */
+internal fun FeatureUi.limitationDetail(): String = limitationReason.trim()
 
 /** 功能不可用的原因：阻塞优先，其次受限，最后用页面给的兜底说明。 */
 internal fun FeatureUi.issueReason(fallback: String = ""): String =

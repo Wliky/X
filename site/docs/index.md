@@ -57,7 +57,7 @@ features:
     linkText: 4 项
   - icon: 🎯
     title: 版本适配
-    details: 运行时用 DexKit 定位锚点；当前微信 3220 与 3240 的 158 项离线候选检查通过，运行时与功能验收单独记录。
+    details: 运行时用 DexKit 定位锚点；微信 8.0.80/8.0.81 与 QQ 9.5.0 的离线候选检查通过，设备验收见适配详情。
     link: /guide/compat
     linkText: 适配详情
 ---
@@ -72,7 +72,7 @@ X 是一个运行在 LSPosed 框架下的宿主增强模块，作用域为微信
 
 | 项目 | 值 |
 | --- | --- |
-| 源码版本 | <Badge text="2.7.0" type="tip" /> `versionCode 270` |
+| 源码版本 | <Badge text="2.7.1" type="tip" /> `versionCode 271` |
 | 规则版本 | 微信 `125` · QQ `16` |
 | 支持范围 | 微信 49 项 · QQ 6 项（共 55 项） |
 | 安装包 | [Releases](https://github.com/Wliky/X/releases) |
@@ -117,7 +117,7 @@ X 是一个运行在 LSPosed 框架下的宿主增强模块，作用域为微信
 | 系统 | Android 8.1 及以上（minSdk 27，targetSdk 37） |
 | 框架 | LSPosed，API 102 及以上 |
 | 架构 | arm64-v8a |
-| 宿主 | 微信 8.0.80（3220）、QQ 9.3.80（16750） |
+| 宿主 | 微信 8.0.80（3220）/ 8.0.81（3240）、QQ 9.3.80（16750）/ 9.5.0（17430） |
 
 ## 常见疑问
 

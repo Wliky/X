@@ -8,7 +8,6 @@ import com.x.adapt.qq.QqTargets
 import com.x.compat.qq.QqAccess
 import com.x.config.ConfigSource
 import com.x.config.XConfig
-import com.x.core.Reflect
 import com.x.core.XLog
 import com.x.diagnostics.FeatureCapability
 import com.x.diagnostics.XDiagnostics
@@ -48,6 +47,10 @@ class QqMessageTimeFeature : Feature {
     /** 已挂过标签的消息行，弱引用让回收后的行自己消失。 */
     private val roots = Collections.newSetFromMap(WeakHashMap<ViewGroup, Boolean>())
 
+    /** 当前记录的气泡访问失败原因，空表示正常。 */
+    @Volatile
+    private var failure: String? = null
+
     /** 已经打过画像的会话，避免刷屏。 */
     private val profiled = RecentKeys(PROFILE_LIMIT)
 
@@ -68,8 +71,17 @@ class QqMessageTimeFeature : Feature {
                     val result = chain.proceed()
                     val holder = chain.thisObject
                     if (holder != null) {
-                        val root = itemViewOf(holder)
-                        if (root != null) decorate(root, messageOf(holder))
+                        val root = QqAccess.bubbleView(holder)
+                        if (root == null) {
+                            if (enabled()) fail(FAIL_VIEW)
+                        } else {
+                            val item = QqAccess.bubbleMessage(holder)
+                            if (item == null) {
+                                if (enabled()) fail(FAIL_MESSAGE)
+                            } else {
+                                decorate(root, item)
+                            }
+                        }
                     }
                     result
                 },
@@ -83,27 +95,19 @@ class QqMessageTimeFeature : Feature {
         }
     }
 
-    /** 从气泡 ViewHolder 取整行的 itemView，取不到时退回气泡容器。 */
-    private fun itemViewOf(holder: Any): ViewGroup? {
-        val item = try {
-            Reflect.field(holder.javaClass, ITEM_VIEW)?.get(holder)
-        } catch (_: Throwable) {
-            null
-        }
-        if (item is ViewGroup) return item
-        val view = try {
-            Reflect.methodOrNull(holder.javaClass, QqTargets.BUBBLE_VIEW)?.invoke(holder)
-        } catch (_: Throwable) {
-            null
-        }
-        return view as? ViewGroup
+    /** 记录气泡绑定失败原因，避免每次绑定重复写诊断。 */
+    private fun fail(reason: String) {
+        if (failure == reason) return
+        failure = reason
+        XLog.w(TAG, reason)
+        FeatureCapability.runtimeFailure(ID, reason, required = true)
     }
 
-    /** 从气泡 ViewHolder 取当前消息。 */
-    private fun messageOf(holder: Any): Any? = try {
-        Reflect.methodOrNull(holder.javaClass, QqTargets.BUBBLE_MESSAGE)?.invoke(holder)
-    } catch (_: Throwable) {
-        null
+    /** 气泡访问恢复后清掉绑定失败记录。 */
+    private fun recover() {
+        if (failure == null) return
+        failure = null
+        FeatureCapability.clearRuntime(ID, "气泡绑定")
     }
 
     override fun onConfigChanged(featureId: String, enabled: Boolean) {
@@ -157,9 +161,11 @@ class QqMessageTimeFeature : Feature {
         val record = QqAccess.msgRecord(loader, item)
         if (record == null) {
             trace { "跳过：取不到消息记录，item=${item?.javaClass?.simpleName}" }
+            if (enabled()) fail(FAIL_RECORD)
             clear(root)
             return
         }
+        recover()
         profile(record)
         if (QqAccess.isNoticeChat(loader, record)) {
             trace { "跳过：服务号/通知会话，${QqAccess.profile(loader, record)}" }
@@ -200,8 +206,10 @@ class QqMessageTimeFeature : Feature {
         /** 行根上的标签槽，避开宿主自己使用的 tag。 */
         private const val ROW_TAG = 0x7F0EFF10
 
-        /** ViewHolder 上取整行视图的字段名。 */
-        private const val ITEM_VIEW = "itemView"
+        /** 绑定阶段取不到行视图或消息时的诊断原因。 */
+        private const val FAIL_VIEW = "气泡绑定取不到行视图"
+        private const val FAIL_MESSAGE = "气泡绑定取不到消息"
+        private const val FAIL_RECORD = "气泡绑定取不到消息记录"
 
         /** 每个进程最多记录的诊断条数。 */
         private const val SAMPLE_LIMIT = 4

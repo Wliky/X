@@ -15,6 +15,15 @@ internal data class ChangelogItem(
 
 internal val changelogEntries = listOf(
         ChangelogEntry(
+                version = "2.7.1",
+                title = "适配判定修复",
+                summary = "修复功能误判接口变化无法使用。",
+                changes = listOf(
+                        ChangelogItem("功能可用判定", "修复部分功能因接口检查误判而变化待适配、无法使用的问题，改为按实际适配结果判定。"),
+                        ChangelogItem("入口适配检查", "修正部分入口的可用性检查，不再误报接口变化，入口在支持的宿主上可正常使用。")
+                )
+        ),
+        ChangelogEntry(
                 version = "2.7.0",
                 title = "诊断修复与模块日志",
                 summary = "新增安全消息与模块日志，优化诊断。",

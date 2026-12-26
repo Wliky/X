@@ -1,5 +1,7 @@
 package com.x.compat.qq
 
+import android.view.View
+import android.view.ViewGroup
 import com.x.core.Reflect
 import com.x.core.XLog
 import org.json.JSONArray
@@ -61,6 +63,11 @@ object QqAccess {
             "com.tencent.qqnt.kernel.nativeinterface.JsonGrayMsgInfo"
     private const val CLS_QROUTE = "com.tencent.mobileqq.qroute.QRoute"
     private const val CLS_CONTACT = "com.tencent.qqnt.kernelpublic.nativeinterface.Contact"
+
+    /** JSON 灰条插入方法的参数排布。 */
+    private const val LAYOUT_PLAIN = 0
+    private const val LAYOUT_INFO = 1
+    private const val LAYOUT_EXT = 2
     private const val CLS_MSG_CALLBACK =
             "com.tencent.qqnt.kernel.nativeinterface.IMsgOperateCallback"
     private const val CLS_OPERATE_CALLBACK =
@@ -252,6 +259,48 @@ object QqAccess {
         if (value != 0) return value
         val peer = peerUid(loader, record)
         return if (peer.length > 5 && peer.all { it.isDigit() }) 2 else 1
+    }
+
+    /**
+     * 从气泡 ViewHolder 取当前消息项。
+     *
+     * 返回类型带 `getMsgRecord` 的零参方法或字段就是消息项入口，不依赖宿主混淆后的方法名。
+     */
+    fun bubbleMessage(holder: Any): Any? {
+        val type = holder.javaClass
+        val getters = Reflect.matchingMethods(type) { method ->
+            method.parameterCount == 0 && !Modifier.isStatic(method.modifiers) &&
+                    !View::class.java.isAssignableFrom(method.returnType) &&
+                    Reflect.methodUp(method.returnType, "getMsgRecord") != null
+        }
+        for (getter in getters) {
+            val value = Reflect.invoke(holder, getter)
+            if (value != null) return value
+        }
+        val field = Reflect.findField(type) { candidate ->
+            !Modifier.isStatic(candidate.modifiers) &&
+                    !View::class.java.isAssignableFrom(candidate.type) &&
+                    Reflect.methodUp(candidate.type, "getMsgRecord") != null
+        }
+        return Reflect.read(holder, field)
+    }
+
+    /** 从气泡 ViewHolder 取整行容器视图。 */
+    fun bubbleView(holder: Any): ViewGroup? {
+        val type = holder.javaClass
+        val item = Reflect.findField(type) { field ->
+            field.name == "itemView" && View::class.java.isAssignableFrom(field.type)
+        }
+        (Reflect.read(holder, item) as? ViewGroup)?.let { return it }
+        val getters = Reflect.matchingMethods(type) { method ->
+            method.parameterCount == 0 && !Modifier.isStatic(method.modifiers) &&
+                    View::class.java.isAssignableFrom(method.returnType)
+        }
+        for (getter in getters) {
+            val view = Reflect.invoke(holder, getter)
+            if (view is ViewGroup) return view
+        }
+        return null
     }
 
     /** 从 AIO 消息项取消息记录。 */
@@ -580,8 +629,15 @@ object QqAccess {
 
     private fun restoreFields(target: Any, json: JSONObject, depth: Int): Boolean {
         val fields = allFields(target.javaClass).associateBy { it.name }
-        if (fields.keys != json.keys().asSequence().toSet()) return false
-        for (name in json.keys()) {
+        val present = json.keys().asSequence().toSet()
+        // 快照里有而宿主类已没有的字段，说明两边格式对不上，拒绝重建。
+        if (present.any { it !in fields }) return false
+        // 宿主升级新增的引用字段在快照里不存在，保持新建对象的默认值；
+        // 字符串或基础类型缺字段时无法确认是新增还是残缺，按残缺处理。
+        if (fields.values.any { field ->
+                    field.name !in present && (field.type == String::class.java || field.type.isPrimitive)
+                }) return false
+        for (name in present) {
             val field = fields[name] ?: return false
             try {
                 val raw = json.get(name)
@@ -1264,7 +1320,8 @@ object QqAccess {
             app: Any?,
             peerUid: String,
             chatType: Int,
-            text: String
+            text: String,
+            onResult: ((Int, Long) -> Unit)? = null
     ): Boolean {
         if (text.isEmpty()) return false
         val element = newTextElement(loader, text) ?: run {
@@ -1272,7 +1329,7 @@ object QqAccess {
             return false
         }
         return addLocalRecord(loader, app, peerUid, chatType, element,
-                TEXT_MSG_TYPE.toLong(), TEXT_MSG_SUB_TYPE.toLong())
+                TEXT_MSG_TYPE.toLong(), TEXT_MSG_SUB_TYPE.toLong(), onResult)
     }
 
     // ---------------- 本地灰条 ----------------
@@ -1293,10 +1350,6 @@ object QqAccess {
             onResult: ((Int, Long) -> Unit)? = null
     ): Boolean {
         if (app == null || peerUid.isEmpty() || json.isEmpty()) return false
-        val service = messageService(loader, app) ?: run {
-            XLog.w(TAG, "本地灰条失败：消息服务未就绪")
-            return false
-        }
         val contactClass = Reflect.classOf(CLS_CONTACT, loader) ?: return false
         val elementClass = CLS_JSON_GRAY_ELEMENT.asSequence()
                 .mapNotNull { Reflect.classOf(it, loader) }
@@ -1330,11 +1383,22 @@ object QqAccess {
             XLog.w(TAG, "本地灰条失败：JsonGrayElement 参数类型不匹配")
             return false
         }
-        val insert = serviceMethod(loader, service, "addLocalJsonGrayTipMsg", 5) ?: run {
-            XLog.w(TAG, "本地灰条失败：addLocalJsonGrayTipMsg 未命中，服务类：${service.javaClass.name}，" +
-                    "同类方法=${grayTipLikeMethods(service)}")
+        val service = messageService(loader, app)
+        val kernel = kernelMsgService(loader, app)
+        val services = listOfNotNull(service, kernel).let { all ->
+            all.filterIndexed { index, value -> all.indexOfFirst { it === value } == index }
+        }
+        val matched = services.firstNotNullOfOrNull { candidate ->
+            jsonGrayInsert(loader, candidate, elementClass, contactClass, callbackClass)
+                    ?.let { candidate to it }
+        } ?: run {
+            XLog.w(TAG, "本地灰条失败：灰条插入方法未命中，服务类=${services.firstOrNull()?.javaClass?.name}，" +
+                    "同类方法=${services.firstOrNull()?.let(::grayTipLikeMethods)}")
             return false
         }
+        val insert = matched.second.first
+        val layout = matched.second.second
+        val target = matched.first
 
         return try {
             // 参数依次是会话、灰条元素、是否落库、是否刷新会话列表、回调；
@@ -1343,8 +1407,12 @@ object QqAccess {
             val element = elementCtor.newInstance(
                     QqGrayTip.busiId(chatType), json, summary, false, null
             )
-            insert.invoke(service, contact, element, true, true,
-                    callbackFor(loader, callbackClass, onResult))
+            val callback = callbackFor(loader, callbackClass, onResult)
+            when (layout) {
+                LAYOUT_EXT -> insert.invoke(target, contact, null, element, true, true, callback)
+                LAYOUT_INFO -> insert.invoke(target, contact, element, null, true, true, callback)
+                else -> insert.invoke(target, contact, element, true, true, callback)
+            }
             true
         } catch (throwable: Throwable) {
             val cause = (throwable as? java.lang.reflect.InvocationTargetException)
@@ -1395,7 +1463,11 @@ object QqAccess {
             XLog.w(TAG, "兜底灰条失败：文本方法未命中")
             return false
         }
-        val build = Reflect.methodOrNull(builderClass, "j") ?: run {
+        val build = Reflect.methodOrNull(builderClass, "j")
+                ?: Reflect.methodOrNull(builderClass, "k")
+                ?: Reflect.matchingMethods(builderClass) {
+                    it.parameterCount == 0 && it.returnType == tipClass
+                }.firstOrNull() ?: run {
             XLog.w(TAG, "兜底灰条失败：构造方法未命中")
             return false
         }
@@ -1456,6 +1528,56 @@ object QqAccess {
             it.name == name && it.parameterCount == argCount
         }
     }
+
+    /**
+     * 找内核服务上的 JSON 灰条插入方法并给出参数排布。
+     *
+     * 部分版本会混淆方法名，按参数形状匹配：首参是会话，末参是灰条回调，
+     * 中间是灰条元素与两个布尔位；可选的消息信息参数排在灰条元素前面或后面。
+     */
+    internal fun jsonGrayInsert(
+            loader: ClassLoader,
+            service: Any,
+            elementClass: Class<*>,
+            contactClass: Class<*>,
+            callbackClass: Class<*>?
+    ): Pair<Method, Int>? {
+        val candidates = LinkedHashSet<Method>()
+        val visible = service.javaClass.methods
+        visible.firstOrNull { it.name == "addLocalJsonGrayTipMsg" && it.parameterCount == 5 }
+                ?.let { preferred -> candidates.add(preferred) }
+        val iface = Reflect.classOf(CLS_KERNEL_MSG_SERVICE, loader)
+        if (iface != null && iface.isInstance(service)) {
+            candidates.addAll(iface.declaredMethods.filter { it.name == "addLocalJsonGrayTipMsg" })
+        }
+        candidates.addAll(visible)
+        for (method in candidates) {
+            val types = method.parameterTypes
+            if (method.returnType.name != "void" || types.size !in 5..6) continue
+            if (types[0] != contactClass) continue
+            val elementIndex = types.indexOfFirst { it == elementClass }
+            if (elementIndex != 1 && elementIndex != 2) continue
+            val last = types.last()
+            val callbackOk = last == callbackClass ||
+                    (last.isInterface && last.name.endsWith("Callback"))
+            if (!callbackOk) continue
+            val plain = types.size == 5 && elementIndex == 1 &&
+                    isBool(types[2]) && isBool(types[3])
+            val withInfo = types.size == 6 && isBool(types[3]) && isBool(types[4])
+            if (!plain && !withInfo) continue
+            method.isAccessible = true
+            val layout = when {
+                plain -> LAYOUT_PLAIN
+                elementIndex == 1 -> LAYOUT_INFO
+                else -> LAYOUT_EXT
+            }
+            return method to layout
+        }
+        return null
+    }
+
+    private fun isBool(type: Class<*>): Boolean =
+            type == Boolean::class.javaPrimitiveType || type == Boolean::class.javaObjectType
 
     /** 服务类里与灰条相关的方法名，方法找不到时进日志。 */
     private fun grayTipLikeMethods(service: Any): String = try {

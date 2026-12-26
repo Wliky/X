@@ -11,6 +11,11 @@ class MsgElement : ElementMetadata() {
     @JvmField var picElement: PicElement? = null
     @JvmField var giphyElement: String? = null
     @JvmField var grayTipElement: GrayTipElement? = null
+    @JvmField var dmFeedCardElement: ExtraElement? = null
+}
+
+class ExtraElement {
+    @JvmField var value = ""
 }
 
 class GrayTipElement {

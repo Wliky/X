@@ -46,8 +46,7 @@ object SettingsEntryInjector {
      * 只能靠页面标题区分，见 [isSettingsPage]。
      */
     val QQ_SETTINGS_UI = arrayOf(
-            "com.tencent.mobileqq.activity.GeneralSettingActivity",
-            "com.tencent.mobileqq.activity.QQSettingMeActivity"
+            "com.tencent.mobileqq.activity.GeneralSettingActivity"
     )
 
     /**

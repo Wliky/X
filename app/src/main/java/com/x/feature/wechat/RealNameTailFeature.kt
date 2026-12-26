@@ -8,6 +8,7 @@ import com.x.config.ConfigSource
 import com.x.config.XConfig
 import com.x.config.XSettings
 import com.x.core.XLog
+import com.x.diagnostics.FeatureCapability
 import com.x.diagnostics.XDiagnostics
 import com.x.feature.Feature
 import com.x.feature.FeatureContext
@@ -68,25 +69,26 @@ class RealNameTailFeature : Feature {
         val responseReady = realName.install()
         if (queueReady && responseReady) {
             query = realName
+            FeatureCapability.clearRuntime(spec.id, "实名查询")
         } else {
             val reason = when {
                 !queueReady && !responseReady -> "实名查询发送和响应通道都未解析"
                 !queueReady -> "实名查询发送通道未解析"
                 else -> "实名查询响应通道未解析"
             }
-            XDiagnostics.recordFeatureIssue(
-                    diagnostics, spec.id,
-                    "$reason，资料页仍可显示缓存，点击查询会失败",
-                    required = false
+            FeatureCapability.runtimeFailure(
+                    spec.id,
+                    "$reason，资料页仍可显示缓存，点击查询会失败"
             )
         }
         val nicknameRenderer = RealNameTailRenderer(cache, { selfWxid }, ::groupNicknameEnabled, ::nicknameStyle)
         renderer = nicknameRenderer
-        if (!nicknameRenderer.install(context)) {
-            XDiagnostics.recordFeatureIssue(
-                    diagnostics, spec.id,
-                    "群昵称绑定锚点未解析，仅资料页显示实名",
-                    required = false
+        if (nicknameRenderer.install(context)) {
+            FeatureCapability.clearRuntime(spec.id, "群昵称")
+        } else {
+            FeatureCapability.runtimeFailure(
+                    spec.id,
+                    "群昵称绑定锚点未解析，仅资料页显示实名"
             )
         }
         if (query != null) ensureScheduler()
@@ -130,11 +132,12 @@ class RealNameTailFeature : Feature {
         val subscribed = available && runCatching {
             MessageInsertObserver.subscribe(context, spec.id) { info -> onInserted(info) }
         }.isSuccess
-        if (!subscribed) {
-            XDiagnostics.recordFeatureIssue(
-                    diagnostics, spec.id,
-                    "群消息观察通道不可用，仅显示缓存及资料页手动查询",
-                    required = false
+        if (subscribed) {
+            FeatureCapability.clearRuntime(spec.id, "群消息观察")
+        } else {
+            FeatureCapability.runtimeFailure(
+                    spec.id,
+                    "群消息观察通道不可用，仅显示缓存及资料页手动查询"
             )
         }
     }

@@ -59,6 +59,7 @@ class RemoveForwardLimitFeature : Feature {
                     },
                     "x.remove_forward_limit.check"
             )
+            FeatureCapability.clearRuntime(spec.id, "转发上限判定")
             installed++
         } else {
             FeatureCapability.runtimeFailure(spec.id, "转发上限判定未命中")

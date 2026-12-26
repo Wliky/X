@@ -56,6 +56,7 @@ import com.x.feature.wechat.AiAutoReplyFeature
 import com.x.feature.wechat.ScheduledSendFeature
 import com.x.feature.wechat.SecMsgFeature
 import com.x.diagnostics.AdaptationCheck
+import com.x.diagnostics.FeatureCapability
 import com.x.host.XActivity
 
 private const val TAG = "X/Feature"
@@ -136,16 +137,6 @@ class FeatureManager(
                 }
                 count++
             }
-            val capability = FeatureCapabilities.checks(hostId, spec.id, context)
-            if (!com.x.diagnostics.FeatureCapability.verify(
-                            spec.id, context.diagnostics, capability.required, capability.optional
-                    )) {
-                installed.add(spec.id)
-                FeatureRuntime.register(feature)
-                recordInstalled()
-                XLog.w(TAG, "功能接口已变化 ${spec.id}")
-                continue
-            }
             try {
                 val outcome = installFeature(feature, context)
                 if (outcome.deferred.isNotEmpty()) deferred[spec.id] = outcome.deferred
@@ -171,7 +162,7 @@ class FeatureManager(
                 } catch (again: Throwable) {
                     failed[spec.id] = again.message ?: again.javaClass.simpleName
                     XLog.e(TAG, "功能安装失败 ${spec.id}", again)
-                    com.x.diagnostics.FeatureCapability.runtimeFailure(
+                    FeatureCapability.runtimeFailure(
                             spec.id, "功能安装失败：${XLog.errorType(again)}", required = true
                     )
                 }
@@ -199,16 +190,6 @@ class FeatureManager(
             if (spec.processes.none { it in processKinds }) continue
             try {
                 if (missingTargets(spec, context).isNotEmpty()) continue
-                val capability = FeatureCapabilities.checks(hostId, spec.id, context)
-                if (!com.x.diagnostics.FeatureCapability.verify(
-                                spec.id, context.diagnostics, capability.required, capability.optional
-                        )) {
-                    installed.add(spec.id)
-                    FeatureRuntime.register(feature)
-                    count++
-                    XLog.w(TAG, "功能接口已变化 ${spec.id}")
-                    continue
-                }
                 val outcome = installFeature(feature, context)
                 if (outcome.installed) {
                     count++
@@ -250,6 +231,7 @@ class FeatureManager(
                 if (reason.isNotEmpty()) {
                     com.x.diagnostics.XDiagnostics.clearInstallIssue(context.diagnostics, id, reason)
                 }
+                FeatureCapability.clearRuntime(id, "功能安装失败")
             }
             feature.install(featureContext)
             val active = hooks.hasFeatureActivity()
@@ -267,6 +249,7 @@ class FeatureManager(
             if (installedNow) {
                 installed.add(id)
                 FeatureRuntime.register(feature)
+                FeatureCapability.clearRuntime(id, "功能安装失败")
                 if (warnings.isEmpty()) {
                     com.x.diagnostics.XDiagnostics.clearRecoveredInstallation(context.diagnostics, id, priorIssue)
                 }

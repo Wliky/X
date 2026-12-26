@@ -93,6 +93,7 @@ class VoiceForwardFeature : Feature {
             intent.putExtra("Retr_start_where_you_are", true)
             intent.putExtra("Retr_show_success_tips", false)
             context.startActivity(intent)
+            FeatureCapability.clearRuntime(spec.id, "语音转发")
             true
         } catch (t: Throwable) {
             XLog.w(TAG, "语音转发失败：${t.message}")

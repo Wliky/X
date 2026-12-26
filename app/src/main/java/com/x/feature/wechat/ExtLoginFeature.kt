@@ -82,6 +82,7 @@ private fun scheduleAutoLogin(
         FeatureCapability.runtimeFailure(id, "登录确认页缺少复选框")
         return
     }
+    FeatureCapability.clearRuntime(id, "登录确认页缺少复选框")
     val decor = target.window?.decorView ?: return
     decor.postDelayed(Runnable {
         if (!target.isFinishing) {

@@ -43,6 +43,7 @@ class ScheduledSendFeature : Feature {
             FeatureCapability.runtimeFailure(spec.id, "缺少宿主上下文", required = true)
             return
         }
+        FeatureCapability.clearRuntime(spec.id, "缺少宿主上下文")
         requireNotNull(context.targetClass("ai_text_scene")) { "文本发送场景未解析" }
         val image = requireNotNull(context.target("scheduled_send_image")) { "图片发送接口未解析" }
         val video = requireNotNull(context.target("scheduled_send_video")) { "视频发送接口未解析" }

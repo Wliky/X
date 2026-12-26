@@ -54,24 +54,24 @@ class QqSplashAdFeature : Feature {
                 candidates.joinToString(",") { it.name })
     }
 
-    /** 零参、返回 View、非静态的方法就是广告视图的创建入口。 */
-    private fun candidates(type: Class<*>): List<java.lang.reflect.Method> {
-        val found = ArrayList<java.lang.reflect.Method>()
-        var current: Class<*>? = type
-        while (current != null && current != Any::class.java) {
-            for (method in current.declaredMethods) {
-                if (Modifier.isStatic(method.modifiers)) continue
-                if (method.parameterCount != 0) continue
-                if (!View::class.java.isAssignableFrom(method.returnType)) continue
-                found.add(method)
-            }
-            current = current.superclass
-        }
-        return found
-    }
-
     private companion object {
         /** 闪屏沉浸式广告管理器，类名未混淆。 */
         const val MANAGER_CLASS = "cooperation.vip.qqbanner.manager.VasADImmersionBannerManager"
+
+        /** 零参、返回 View、非静态的方法就是广告视图的创建入口。 */
+        fun candidates(type: Class<*>): List<java.lang.reflect.Method> {
+            val found = ArrayList<java.lang.reflect.Method>()
+            var current: Class<*>? = type
+            while (current != null && current != Any::class.java) {
+                for (method in current.declaredMethods) {
+                    if (Modifier.isStatic(method.modifiers)) continue
+                    if (method.parameterCount != 0) continue
+                    if (!View::class.java.isAssignableFrom(method.returnType)) continue
+                    found.add(method)
+                }
+                current = current.superclass
+            }
+            return found
+        }
     }
 }

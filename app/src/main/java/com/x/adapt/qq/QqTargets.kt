@@ -25,10 +25,6 @@ object QqTargets : HostAdapter {
     const val MENU_ITEM_CLASS = "com.tencent.qqnt.aio.menu.b"
     const val MENU_MODEL_CLASS = "com.tencent.qqnt.aio.menu.ui.c"
 
-    /** 气泡 ViewHolder 上取行视图与当前消息的方法名。 */
-    const val BUBBLE_VIEW = "a2"
-    const val BUBBLE_MESSAGE = "Z1"
-
     /** 缺失即阻断功能的 QQ 目标，其余目标缺失只降级。 */
     private val REQUIRED = setOf(LIST_UPDATE, LIST_ADD, CHAT_ITEM_BIND, MENU_ROWS)
 

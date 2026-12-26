@@ -7,6 +7,7 @@ import com.tencent.qqnt.kernel.nativeinterface.PicElement
 import com.tencent.qqnt.kernel.nativeinterface.TextElement
 import com.tencent.qqnt.kernel.nativeinterface.VideoElement
 import com.x.compat.qq.QqAccess
+import com.x.core.XLog
 import com.x.diagnostics.MemoryPreferences
 import org.json.JSONObject
 import org.junit.After
@@ -28,10 +29,20 @@ class QqRecallRestoreTest {
         clearCaches()
     }
 
-    @After fun cleanup() = clearCaches()
+    @After fun cleanup() {
+        clearCaches()
+        XLog.install { _, _, _, _ -> }
+    }
 
     private fun clearCaches() {
         for (name in listOf("CACHE", "BY_SEQ")) cache(name).clear()
+    }
+
+    private fun capture(): MutableList<String> {
+        val messages = arrayListOf<String>()
+        XLog.setLevel(XLog.Level.INFO)
+        XLog.install { _, _, message, _ -> messages.add(message) }
+        return messages
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -323,5 +334,18 @@ class QqRecallRestoreTest {
         assertFalse(repair(record().apply { chatType = 2 }))
         invoke("remember", loader, text("单聊缓存"))
         assertFalse(repair(record().apply { chatType = 2 }))
+    }
+
+    @Test fun `历史灰条没有原文缓存时保持原样且不写警告`() {
+        val messages = capture()
+        repeat(30) { assertFalse(update(record(id = 900, seq = 900))) }
+        assertTrue(messages.none { it.contains("灰条") })
+    }
+
+    @Test fun `存档只有占位文本时保持原样且不写警告`() {
+        archive("[视频]", 7, 0)
+        val messages = capture()
+        repeat(5) { assertFalse(update(record(id = 901, seq = 901))) }
+        assertTrue(messages.none { it.contains("灰条") || it.contains("占位") })
     }
 }

@@ -152,7 +152,7 @@ object ProfileRows {
 
     /** 行已经就位，清掉此前记下的插入失败。 */
     fun clearIssue(preferences: SharedPreferences?, id: String) {
-        XDiagnostics.clearFeatureIssue(preferences, id, "资料页")
+        XDiagnostics.clearFeatureIssue(preferences, id, "资料页 ")
     }
 
     private fun hasMethod(type: Class<*>, name: String, paramCount: Int): Boolean =

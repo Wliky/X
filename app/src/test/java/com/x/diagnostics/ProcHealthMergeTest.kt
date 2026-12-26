@@ -168,6 +168,60 @@ class ProcHealthMergeTest {
         assertEquals(HealthState.READY.name, prefs.getString(XDiagnostics.stateKey(id), null))
     }
 
+    @Test fun `旧来源问题在权威汇总时清理并同步复位进程记录`() {
+        val spec = FeatureRegistry.of("wechat").first {
+            it.toggleable && it.processes == setOf(FeatureProcess.MAIN)
+        }
+        val prefs = FakePrefs()
+        prefs.putString(XDiagnostics.stateKey(spec.id), HealthState.ERROR.name)
+        prefs.putString(XDiagnostics.installationKey(spec.id), "接口已变化，待适配")
+        prefs.putString(XDiagnostics.issueSourceKey(spec.id), "capability")
+        prefs.putString(XDiagnostics.errorKey(spec.id), "接口已变化，待适配")
+        prefs.edit().putBoolean(XDiagnostics.installationFailedKey(spec.id), true)
+                .putBoolean(XDiagnostics.installationDeferredKey(spec.id), false)
+                .putString(XDiagnostics.procKey(spec.id, "old"), "2|0|ERROR|接口已变化，待适配|1000")
+                .apply()
+
+        XDiagnostics.recordFeatureStates(
+                prefs, "wechat", TargetReport(), setOf(spec.id), emptyMap()
+        )
+
+        assertEquals(HealthState.READY.name, prefs.getString(XDiagnostics.stateKey(spec.id), null))
+        assertEquals(null, prefs.getString(XDiagnostics.installationKey(spec.id), null))
+        assertEquals(null, prefs.getString(XDiagnostics.issueSourceKey(spec.id), null))
+        assertEquals(null, prefs.getString(XDiagnostics.errorKey(spec.id), null))
+        assertEquals(false, prefs.getBoolean(XDiagnostics.installationFailedKey(spec.id), false))
+        val procs = XDiagnostics.procHealth(prefs.all, spec.id)
+        assertEquals(2L, procs.first { it.tag == "old" }.hits)
+        assertTrue(procs.all { it.state == HealthState.READY.name && it.error.isEmpty() })
+    }
+
+    @Test fun `缺来源的旧问题不被开关切换保留`() {
+        val spec = FeatureRegistry.of("wechat").first {
+            it.toggleable && it.processes == setOf(FeatureProcess.MAIN)
+        }
+        val prefs = FakePrefs()
+        prefs.putString(XDiagnostics.stateKey(spec.id), HealthState.PARTIAL.name)
+        prefs.putString(XDiagnostics.installationKey(spec.id), "部分接口已变化")
+        prefs.putString(XDiagnostics.issueSourceKey(spec.id), "capability")
+        prefs.putString(XDiagnostics.errorKey(spec.id), "部分接口已变化")
+
+        XDiagnostics.setEnabled(prefs, spec.id, true)
+
+        assertEquals(HealthState.READY.name, prefs.getString(XDiagnostics.stateKey(spec.id), null))
+        assertEquals(null, prefs.getString(XDiagnostics.installationKey(spec.id), null))
+        assertEquals(null, prefs.getString(XDiagnostics.issueSourceKey(spec.id), null))
+        assertEquals(null, prefs.getString(XDiagnostics.errorKey(spec.id), null))
+
+        prefs.putString(XDiagnostics.stateKey(spec.id), HealthState.PARTIAL.name)
+        prefs.putString(XDiagnostics.installationKey(spec.id), "部分接口已变化")
+        prefs.putString(XDiagnostics.issueSourceKey(spec.id), "capability")
+        prefs.putString(XDiagnostics.errorKey(spec.id), "部分接口已变化")
+        XDiagnostics.setEnabled(prefs, spec.id, false)
+        assertEquals(HealthState.DISABLED.name, prefs.getString(XDiagnostics.stateKey(spec.id), null))
+        assertEquals(null, prefs.getString(XDiagnostics.errorKey(spec.id), null))
+    }
+
     @Test fun `无实际安装的延迟功能显示等待宿主而非关闭`() {
         val id = com.x.feature.wechat.WeChatFeatures.HOST_DIAGNOSTICS.id
         val prefs = FakePrefs()

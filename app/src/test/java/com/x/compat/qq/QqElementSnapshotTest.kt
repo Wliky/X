@@ -96,6 +96,26 @@ class QqElementSnapshotTest {
         assertNull(QqAccess.rebuildElement(loader, old))
     }
 
+    @Test fun `宿主新增的引用字段在旧快照里按默认值还原`() {
+        val shot = QqAccess.snapshotElement(video())!!
+        shot.getJSONObject("r").remove("dmFeedCardElement")
+        val restored = QqAccess.rebuildElement(loader, shot) as MsgElement
+        assertNull(restored.dmFeedCardElement)
+        assertEquals(5, restored.elementType)
+        assertEquals("/video/original.mp4", restored.videoElement!!.filePath)
+    }
+
+    @Test fun `宿主新增的嵌套引用字段同样兼容旧快照`() {
+        val shot = QqAccess.snapshotElement(MsgElement().apply {
+            elementType = 2
+            picElement = PicElement()
+        })!!
+        shot.getJSONObject("r").remove("dmFeedCardElement")
+        val restored = QqAccess.rebuildElement(loader, shot) as MsgElement
+        assertNull(restored.dmFeedCardElement)
+        assertNotNull(restored.picElement)
+    }
+
     @Test fun `任一元素残缺则整条消息不还原`() {
         val shot = QqAccess.snapshotElements(listOf(video(), video()))!!
         shot.getJSONArray("a").getJSONObject(1).put("u", "thumbPath")
