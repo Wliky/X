@@ -6,6 +6,7 @@ import com.x.config.ConfigSource
 import com.x.config.XConfig
 import com.x.core.Reflect
 import com.x.core.XLog
+import com.x.diagnostics.FeatureCapability
 import com.x.feature.Feature
 import com.x.feature.FeatureContext
 import com.x.feature.FeatureRuntime
@@ -50,12 +51,20 @@ class WeChatStepFeature : Feature {
         }.getOrNull()
         if (reader == null) {
             XLog.w(TAG, "主动读取手机步数的接口暂不可用")
+            FeatureCapability.runtimeFailure(spec.id, "步数读取接口不可用")
+        } else {
+            FeatureCapability.clearRuntime(spec.id, "步数读取接口")
         }
         val scene = context.targetClass("wechat_step_scene")?.let {
             Reflect.ctorOrNull(it, String::class.java, String::class.java, Integer.TYPE,
                     Integer.TYPE, Integer.TYPE, String::class.java, Integer.TYPE)
         }?.takeIf { runCatching { WeChatNetQueue.install(context) }.getOrDefault(false) }
-        if (scene == null) XLog.w(TAG, "步数即时提交接口暂不可用")
+        if (scene == null) {
+            XLog.w(TAG, "步数即时提交接口暂不可用")
+            FeatureCapability.runtimeFailure(spec.id, "步数提交接口不可用")
+        } else {
+            FeatureCapability.clearRuntime(spec.id, "步数提交接口")
+        }
         val steps = WeChatStepRuntime(context.config, today,
                 account = { SelfAccount.wxid(context.appContext) },
                 store = { owner -> checkNotNull(context.dataPreferences("wechat_step:$owner")) },

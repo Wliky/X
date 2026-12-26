@@ -1,5 +1,6 @@
 package com.x.feature.wechat
 
+import com.x.adapt.wechat.WeChatSymbols
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -65,6 +66,25 @@ class EmojiSaveTest {
     fun buildsNothingWithoutBase() {
         assertTrue(EmojiSaveSupport.candidates("", md5, "abc").isEmpty())
         assertTrue(EmojiSaveSupport.candidates("/data/acc/", "", "abc").isEmpty())
+    }
+
+    private interface IEmojiInfo
+    private class EmojiInfo : IEmojiInfo
+    private class DecoderShapes {
+        fun legacy(info: EmojiInfo): ByteArray = ByteArray(0)
+        fun offline(info: IEmojiInfo, save: Boolean): ByteArray = ByteArray(0)
+        fun wrongParam(info: IEmojiInfo, count: Int): ByteArray = ByteArray(0)
+        fun wrongReturn(info: IEmojiInfo, save: Boolean): Boolean = true
+    }
+
+    /** 新旧解密入口按形状识别，参数或返回类型不符的不算。 */
+    @Test
+    fun matchesDecoderEntryShapes() {
+        val methods = DecoderShapes::class.java.declaredMethods.associateBy { it.name }
+        assertTrue(WeChatSymbols.isEmojiDecoderMethod(methods.getValue("legacy")))
+        assertTrue(WeChatSymbols.isEmojiDecoderMethod(methods.getValue("offline")))
+        assertFalse(WeChatSymbols.isEmojiDecoderMethod(methods.getValue("wrongParam")))
+        assertFalse(WeChatSymbols.isEmojiDecoderMethod(methods.getValue("wrongReturn")))
     }
 
     /** 解密失败时按字节头判断拿到的是什么。 */

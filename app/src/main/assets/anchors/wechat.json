@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "hostId": "wechat",
-  "rulesVersion": 115,
+  "rulesVersion": 125,
   "signature": "",
   "rules": [
     {
@@ -596,6 +596,27 @@
       "exactStrings": true,
       "paramCount": 1,
       "returnType": "boolean"
+    },
+    {
+      "id": "sns_like_tuple",
+      "name": "朋友圈点赞元组工厂",
+      "kind": "class",
+      "classShape": {
+        "methods": [
+          {
+            "name": "e",
+            "paramCount": 4,
+            "params": {
+              "positional": [
+                {"type": "java.lang.Object"},
+                {"type": "java.lang.Object"},
+                {"type": "java.lang.Object"},
+                {"type": "java.lang.Object"}
+              ]
+            }
+          }
+        ]
+      }
     },
     {
       "id": "sns_comment_read",
@@ -1353,6 +1374,16 @@
     },
 
     {
+      "id": "sns_thumb_name",
+      "name": "朋友圈媒体缩略图文件名",
+      "kind": "method",
+      "strings": ["getSnsThumbName"],
+      "exactStrings": true,
+      "paramCount": 1,
+      "returnType": "java.lang.String"
+    },
+
+    {
       "id": "sns_string_id",
       "name": "朋友圈字符串动态 ID",
       "kind": "method",
@@ -1363,6 +1394,42 @@
     },
 
     {
+      "id": "sns_music_share_xml",
+      "name": "音乐卡片序列化",
+      "strings": ["<musicShareItem>", "</musicShareItem>", "<mvObjectId>", "<mvNonceId>", "<mid>"],
+      "exactStrings": true,
+      "paramCount": 1,
+      "returnType": "java.lang.String"
+    },
+    {
+      "id": "sns_appmsg_xml_serialize",
+      "name": "应用消息 XML 序列化",
+      "strings": ["<msg>", "</msg>"],
+      "exactStrings": true,
+      "paramCount": 3,
+      "returnType": "java.lang.String"
+    },
+    {
+      "id": "sns_finder_card_xml",
+      "name": "视频号卡片应用消息构造",
+      "strings": ["finderShareObject"],
+      "exactStrings": true,
+      "paramCount": 1,
+      "methodShape": {
+        "invokes": [
+          {"declaredClass": "com.tencent.mm.protobuf.e", "name": "getInteger", "paramCount": 1, "returnType": "int"}
+        ]
+      }
+    },
+    {
+      "id": "sns_finder_feed_xml",
+      "name": "视频号内容序列化",
+      "strings": ["<finderFeed>", "</finderFeed>"],
+      "exactStrings": true,
+      "paramCount": 1,
+      "returnType": "java.lang.String"
+    },
+    {
       "id": "group_nickname_bind",
       "name": "群聊昵称绑定",
       "kind": "method",
@@ -1370,6 +1437,33 @@
       "exactStrings": true,
       "paramCount": 4,
       "returnType": "void"
+    },
+    {
+      "id": "sec_msg_merge",
+      "name": "安全消息节点写入",
+      "strings": ["(?s)<sec_msg_node[^>]*>.*?</sec_msg_node>"],
+      "exactStrings": true,
+      "paramCount": 3,
+      "returnType": "void"
+    },
+    {
+      "id": "sec_msg_raw_sfn",
+      "name": "安全消息原始判定",
+      "strings": [".msgsource.sec_msg_node.sfn"],
+      "exactStrings": true,
+      "paramCount": 1,
+      "returnType": "boolean"
+    },
+    {
+      "id": "sec_msg_full_check",
+      "name": "安全消息完整判定",
+      "all": true,
+      "derive": {
+        "from": "sec_msg_raw_sfn",
+        "use": "invoke",
+        "paramCount": 1,
+        "returnType": "boolean"
+      }
     }
   ]
 }

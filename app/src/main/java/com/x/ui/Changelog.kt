@@ -15,6 +15,22 @@ internal data class ChangelogItem(
 
 internal val changelogEntries = listOf(
         ChangelogEntry(
+                version = "2.7.0",
+                title = "诊断修复与模块日志",
+                summary = "新增安全消息与模块日志，优化诊断。",
+                changes = listOf(
+                        ChangelogItem("自动抢红包", "外部服务不可用只累计失败次数不再误报功能异常，成功命中后可恢复正常状态。"),
+                        ChangelogItem("实名自动补查", "入站群消息触发实名自动补查按账号全局去重，未查到结果冷却一天，缓存命中跳过。"),
+                        ChangelogItem("修改消息时间", "长按菜单仅在消息显示原生时间条时出现，未显示时间的消息不再显示该项。"),
+                        ChangelogItem("模块日志", "新增模块日志页，按等级汇总各进程日志，支持筛选搜索、单击复制与保存分享。"),
+                        ChangelogItem("小程序广告", "修复新版微信小程序脚本投递失效，激励视频与插屏广告跳过已恢复。"),
+                        ChangelogItem("安全消息", "安全消息与反安全消息可分别开关，开启后发送文本会直接附带安全标记。"),
+                        ChangelogItem("保存表情包", "自动适配新版微信保存入口，接口变化时提示待适配并保留可用限制。"),
+                        ChangelogItem("聊天总结", "本地统计并入聊天总结并可切换统计方式，自定义总结按所选时间纯文字回答。"),
+                        ChangelogItem("接口调用", "支持按关键词或 @我 自动触发并限定生效会话，使用时填写的参数不再保存默认值。")
+                )
+        ),
+        ChangelogEntry(
                 version = "2.6.0",
                 title = "消息时间与朋友圈优化",
                 summary = "时间可还原，朋友圈转发与防删增强。",
@@ -22,7 +38,7 @@ internal val changelogEntries = listOf(
                         ChangelogItem("修改消息时间", "沿用微信原生格式并跟随点击切换详情，各格式时间互不影响，可单条恢复。"),
                         ChangelogItem("转发朋友圈", "长按动态经微信原生转发页多选好友，视频可正常发送并精简提示仅留失败说明。"),
                         ChangelogItem("群聊实名尾字", "群聊昵称实名以半角括号追加并跟随昵称字号，任意前导星号统一替换。"),
-                        ChangelogItem("评论防删除", "按已读评论补显缺失原文并追加可自定义删除标记，设置统一保存，可一键恢复。")
+                        ChangelogItem("评论防删除", "按已读评论补显缺失原文并追加自定义删除标记，留空灰字提示默认标记，可一键恢复。")
                 )
         ),
         ChangelogEntry(

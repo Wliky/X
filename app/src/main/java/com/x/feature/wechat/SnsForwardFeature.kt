@@ -4,10 +4,12 @@ import android.app.Activity
 import android.os.Handler
 import android.os.Looper
 import com.x.compat.PreparedForward
+import com.x.compat.SnsCardRoute
 import com.x.compat.SnsMomentAccess
 import com.x.compat.SnsNativeForward
 import com.x.compat.SnsNativeForwardOutcome
 import com.x.compat.SnsSnapshot
+import com.x.compat.cardRoute
 import com.x.config.ConfigSource
 import com.x.config.XConfig
 import com.x.core.XLog
@@ -36,6 +38,12 @@ class SnsForwardFeature : Feature {
         if (featureId == spec.id && !enabled) SnsForwardRuntime.cancelAll()
     }
 }
+
+/** 仅非卡片动态可交给原生聊天转发页。 */
+internal fun forwardUsesNativeChat(
+        destination: SnsFakeOverlay.ForwardTarget,
+        snapshot: SnsSnapshot
+): Boolean = destination == SnsFakeOverlay.ForwardTarget.CHAT && !snapshot.isCard
 
 /** 转发内容准备及微信原生页面交接。 */
 internal object SnsForwardRuntime {
@@ -82,19 +90,123 @@ internal object SnsForwardRuntime {
         val access = SnsMomentAccess(featureContext, app)
         val snapshot = runCatching { access.snapshot(target.snsInfo, target.anchor) }.getOrNull()
         if (snapshot == null) { toast(activity, "无法读取这条动态"); return }
-        val reason = access.unsupportedReason(snapshot)
+        val isCard = snapshot.isCard
+        val route = snapshot.cardRoute()
+        val reason = if (!isCard) {
+            access.unsupportedReason(snapshot)
+        } else if (route == SnsCardRoute.UNSUPPORTED) {
+            "该卡片暂不支持转发"
+        } else {
+            null
+        }
+        val subtitle = reason ?: if (isCard) cardNote(route) else FORWARD_NOTE
+        val linkCard = isCard && route == SnsCardRoute.LINK
+        val previewText = if (isCard) snapshot.text.lines()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && !it.startsWith("http://", true) && !it.startsWith("https://", true) }
+                .joinToString("\n") else snapshot.text
         SnsFakeOverlay.showForward(activity, SnsFakeOverlay.ForwardContent(
-                subtitle = reason ?: FORWARD_NOTE,
-                stats = describeMedia(snapshot), text = snapshot.text, supported = reason == null,
-                hasText = snapshot.text.isNotBlank(), hasMedia = snapshot.hasMedia
+                subtitle = subtitle,
+                stats = if (isCard) "" else describeMedia(snapshot),
+                text = previewText, supported = reason == null,
+                hasText = if (linkCard) snapshot.caption.isNotBlank() else !isCard && snapshot.text.isNotBlank(),
+                hasMedia = if (linkCard) true else !isCard && snapshot.hasMedia, card = isCard
         )) { scope, destination ->
             if (!enabled() || owner != SelfAccount.wxid(app)) return@showForward
+            if (isCard) {
+                openCard(activity, access, snapshot, destination, scope)
+                return@showForward
+            }
             val withMedia = scope != SnsFakeOverlay.ForwardScope.TEXT
             val includeText = scope != SnsFakeOverlay.ForwardScope.MEDIA
-            val toChat = destination == SnsFakeOverlay.ForwardTarget.CHAT
+            val toChat = forwardUsesNativeChat(destination, snapshot)
             if (toChat && owner.isBlank()) { toast(activity, "请先登录微信"); return@showForward }
             forward(activity, snapshot, access, owner, withMedia, includeText, toChat)
         }
+    }
+
+    private fun cardNote(route: SnsCardRoute): String = when (route) {
+        SnsCardRoute.LINK, SnsCardRoute.FINDER, SnsCardRoute.MUSIC -> "选择好友转发或分享到朋友圈"
+        SnsCardRoute.UNSUPPORTED -> "该卡片暂不支持转发"
+    }
+
+    private fun openCard(
+        activity: Activity,
+        access: SnsMomentAccess,
+        snapshot: SnsSnapshot,
+        destination: SnsFakeOverlay.ForwardTarget,
+        scope: SnsFakeOverlay.ForwardScope
+    ) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        val route = snapshot.cardRoute()
+        if (route == SnsCardRoute.UNSUPPORTED) {
+            toast(activity, "该卡片暂不支持转发")
+            return
+        }
+        if (destination == SnsFakeOverlay.ForwardTarget.MOMENTS) {
+            val started = runCatching {
+                when (route) {
+                    SnsCardRoute.LINK -> access.startLinkCardEditor(activity, snapshot)
+                    SnsCardRoute.MUSIC -> access.startMusicCardEditor(activity, snapshot)
+                    SnsCardRoute.FINDER -> access.startFinderCardEditor(activity, snapshot)
+                    SnsCardRoute.UNSUPPORTED -> false
+                }
+            }.getOrElse {
+                XLog.w(TAG, "卡片分享到朋友圈失败：${it.javaClass.simpleName}")
+                false
+            }
+            if (!started) toast(activity, cardMissing(route))
+            return
+        }
+        if (active != null) return
+        val owner = SelfAccount.wxid(context?.appContext).orEmpty()
+        if (owner.isBlank()) { toast(activity, "请先登录微信"); return }
+        val extras = runCatching { access.cardForwardExtras(snapshot) }.getOrNull()
+        if (extras == null) {
+            toast(activity, cardMissing(route))
+            return
+        }
+        val task = Task(owner, access)
+        active = task
+        monitor(activity, task)
+        try {
+            SnsNativeForward.requireReady()
+            if (route == SnsCardRoute.LINK) {
+                SnsNativeForward.startLinkSelect(activity, extras, valid = { valid(task) }) { outcome ->
+                    try {
+                        if (valid(task) && outcome.confirmed) {
+                            val ok = when (scope) {
+                                SnsFakeOverlay.ForwardScope.TEXT ->
+                                    access.sendLinkText(snapshot, outcome.recipients)
+                                SnsFakeOverlay.ForwardScope.MEDIA ->
+                                    access.sendLinkCard(snapshot, outcome.recipients, withCaption = false)
+                                else -> access.sendLinkCard(snapshot, outcome.recipients)
+                            }
+                            if (!ok) toast(activity, "链接发送失败")
+                        }
+                    } catch (t: Throwable) {
+                        XLog.w(TAG, "链接卡片转发失败：${t.javaClass.simpleName}")
+                        toast(activity, t.message ?: "链接发送失败")
+                    } finally {
+                        finish(task)
+                    }
+                }
+            } else {
+                SnsNativeForward.start(activity, extras, snapshot.caption, valid = { valid(task) }) { _ ->
+                    finish(task)
+                }
+            }
+            task.handedToHost = true
+        } catch (t: Throwable) {
+            fail(activity, task, t)
+        }
+    }
+
+    private fun cardMissing(route: SnsCardRoute): String = when (route) {
+        SnsCardRoute.LINK -> "没有可转发的链接"
+        SnsCardRoute.MUSIC -> "没有可转发的音乐卡片"
+        SnsCardRoute.FINDER -> "无法生成视频号卡片"
+        SnsCardRoute.UNSUPPORTED -> "该卡片暂不支持转发"
     }
 
     private fun describeMedia(snapshot: SnsSnapshot): String = when {
@@ -127,9 +239,11 @@ internal object SnsForwardRuntime {
                             SnsNativeForward.requireReady()
                             startNative(activity, task, plan)
                         } else {
-                            access.startEditor(activity, prepared, text, withMedia)
-                            task.handedToHost = withMedia
-                            finish(task, retainMedia = withMedia)
+                            val editorWithMedia = withMedia &&
+                                    (prepared.video.isNotEmpty() || prepared.images.isNotEmpty())
+                            access.startEditor(activity, prepared, text, editorWithMedia)
+                            task.handedToHost = true
+                            finish(task, retainMedia = editorWithMedia)
                         }
                     } catch (t: Throwable) { fail(activity, task, t) }
                 }

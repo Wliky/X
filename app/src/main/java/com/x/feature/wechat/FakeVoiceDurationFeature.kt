@@ -3,6 +3,7 @@ package com.x.feature.wechat
 import com.x.config.XConfig
 import com.x.core.MethodDescriptor
 import com.x.core.XLog
+import com.x.diagnostics.FeatureCapability
 import com.x.diagnostics.XDiagnostics
 import com.x.feature.Feature
 import com.x.feature.FeatureContext
@@ -26,10 +27,12 @@ class FakeVoiceDurationFeature : Feature {
         val method = context.target("voice_recorder_duration")
         if (method == null) {
             XLog.w(TAG, "录音时长方法未命中，功能不可用")
+            FeatureCapability.runtimeFailure(spec.id, "录音时长方法未命中", required = true)
             return
         }
         if (!VoiceDurationSignature.matches(method)) {
             XLog.w(TAG, "录音时长方法签名不符：${MethodDescriptor.describe(method)}")
+            FeatureCapability.runtimeFailure(spec.id, "录音时长方法签名不符", required = true)
             return
         }
         val config = context.config
@@ -61,6 +64,8 @@ class FakeVoiceDurationFeature : Feature {
                 },
                 "x.fake_voice_duration"
         )
+        if (handle != null) FeatureCapability.clearRuntime(spec.id, "录音时长")
+        else FeatureCapability.runtimeFailure(spec.id, "录音时长钩子安装失败", required = true)
         XLog.i(
                 TAG,
                 if (handle != null) "伪造语音时长已接管: ${MethodDescriptor.describe(method)}"

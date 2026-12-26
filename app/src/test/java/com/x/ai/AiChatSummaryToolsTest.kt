@@ -23,7 +23,7 @@ class AiChatSummaryToolsTest {
         val registry = AiToolRegistry()
         AiChatSummaryTools.register(registry, call, {}, { now }, summarize = { range ->
             captured += range
-            AiChatSummaryResult("今日总结")
+            AiSummaryResult("今日总结")
         })
         val function = registry.schema(AiFormat.CHAT).single().jsonObject["function"]!!.jsonObject
         assertEquals("summarize_chat", function["name"]!!.jsonPrimitive.content)
@@ -50,7 +50,7 @@ class AiChatSummaryToolsTest {
         var renderedRange: AiTimeRange? = null
         val call = AiCall()
         val registry = AiToolRegistry()
-        AiChatSummaryTools.register(registry, call, {}, { now }, summarize = { AiChatSummaryResult("【核心摘要】\n今日总结", stats) },
+        AiChatSummaryTools.register(registry, call, {}, { now }, summarize = { AiSummaryResult("【核心摘要】\n今日总结", stats) },
                 emitImage = { range, result ->
                     rendered++
                     renderedRange = range
@@ -72,14 +72,14 @@ class AiChatSummaryToolsTest {
         val call = AiCall()
         val registry = AiToolRegistry()
         val empty = AiSummaryStats(0, 0, 0, List(24) { 0 }, emptyList())
-        AiChatSummaryTools.register(registry, call, {}, { now }, summarize = { AiChatSummaryResult("所选时段没有聊天记录。", empty) },
+        AiChatSummaryTools.register(registry, call, {}, { now }, summarize = { AiSummaryResult("所选时段没有聊天记录。", empty) },
                 emitImage = { _, _ -> rendered++ })
         assertEquals("所选时段没有聊天记录。", registry.run("summarize_chat", """{"range":"today"}"""))
         assertEquals(0, rendered)
         var failRendered = 0
         val failed = AiToolRegistry()
         AiChatSummaryTools.register(failed, call, {}, { now },
-                summarize = { AiChatSummaryResult("【核心摘要】\n今日总结", AiSummaryStats(3, 1, 0, List(24) { 0 }, emptyList())) },
+                summarize = { AiSummaryResult("【核心摘要】\n今日总结", AiSummaryStats(3, 1, 0, List(24) { 0 }, emptyList())) },
                 emitImage = { _, _ -> failRendered++; throw IllegalStateException("图片内存不足") })
         assertEquals("【核心摘要】\n今日总结", failed.run("summarize_chat", """{"range":"today"}"""))
         assertEquals(1, failRendered)
@@ -91,7 +91,7 @@ class AiChatSummaryToolsTest {
         var executed = false
         AiChatSummaryTools.register(registry, call, {}, { 1_000L }, summarize = {
             executed = true
-            AiChatSummaryResult("结果")
+            AiSummaryResult("结果")
         })
         call.cancel()
         assertThrows(CancellationException::class.java) { registry.run("summarize_chat", """{"range":"today"}""") }

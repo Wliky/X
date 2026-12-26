@@ -2,6 +2,7 @@ package com.x.ui
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
@@ -108,7 +109,7 @@ internal class SettingsState(
     val deviceModel = DeviceDescriptionState.description
 
     /** 宿主版本。 */
-    val hostVersion: HostVersion? = readHostVersion()
+    val hostVersion: HostVersion? = readHostVersion(activity)
 
     /** 宿主适配入口。 */
     val hostAdapter: HostAdapter? = CompatibilityResolver.resolve(
@@ -166,7 +167,7 @@ internal class SettingsState(
         if (!spec.toggleable || spec.locked) return
         if (preferences.getBoolean(spec.configKey, spec.defaultEnabled) == enabled) return
         preferences.edit { putBoolean(spec.configKey, enabled) }
-        XLog.i("X-Menu", "功能开关 $id=${if (enabled) "开" else "关"}")
+        XLog.i("X-Menu", "功能开关：id=$id 状态=${if (enabled) "开" else "关"}")
         featureStates = featureStates + (id to enabled)
         notifyToggle(id, enabled)
         refreshDiagnostics()
@@ -186,7 +187,7 @@ internal class SettingsState(
     fun updateText(key: String, value: String) {
         if (preferences.getString(key, null) == value) return
         preferences.edit { putString(key, value) }
-        XLog.i("X-Menu", "更新设置 $key")
+        XLog.i("X-Menu", "更新设置：key=$key")
         chat = applyText(chat, key, value)
         moments = applyMomentsText(moments, key, value)
         tools = applyToolsText(tools, key, value)
@@ -196,7 +197,7 @@ internal class SettingsState(
     /** 写入布尔配置。 */
     fun updateFlag(key: String, value: Boolean) {
         preferences.edit { putBoolean(key, value) }
-        XLog.i("X-Menu", "更新开关 $key=$value")
+        XLog.i("X-Menu", "更新开关：key=$key 值=$value")
         if (SettingsRestartPolicy.requiresRestart(key)) PendingRestartState.updateSettings(preferences.all)
         if (key == XSettings.KEY_FAKE_LOCATION_APPLET ||
                 key == XSettings.KEY_EXT_LOGIN_SYNC_RECENT ||
@@ -218,6 +219,7 @@ internal class SettingsState(
         key == XSettings.KEY_GROUP_ACTIVITY -> WeChatFeatures.GROUP_ACTIVITY.id
         key == XSettings.KEY_REAL_NAME_GROUP_NICKNAME ||
                 key == XSettings.KEY_REAL_NAME_MASK_REPLACEMENT -> WeChatFeatures.REAL_NAME_TAIL.id
+        key == XSettings.KEY_SEC_MSG_SEND || key == XSettings.KEY_SEC_MSG_ANTI -> WeChatFeatures.SEC_MSG.id
         key == XConfig.KEY_EDIT_MESSAGE_TIME -> WeChatFeatures.EDIT_MESSAGE.id
         key == XSettings.KEY_SNS_COMMENT_ANTI_RECALL ||
                 key == XSettings.KEY_SNS_COMMENT_DELETED_MARK -> WeChatFeatures.SNS_ANTI_RECALL.id
@@ -634,6 +636,7 @@ internal class SettingsState(
                 spec.id == WeChatFeatures.FAKE_VOICE_DURATION.id -> FeatureKind.FAKE_VOICE_DURATION
                 spec.id == WeChatFeatures.EDIT_MESSAGE.id -> FeatureKind.EDIT_MESSAGE
                 spec.id == WeChatFeatures.AUTO_ORIGINAL_IMAGE.id -> FeatureKind.AUTO_ORIGINAL_IMAGE
+                spec.id == WeChatFeatures.SEC_MSG.id -> FeatureKind.SEC_MSG
                 spec.id == WeChatFeatures.WECHAT_STEP.id -> FeatureKind.WECHAT_STEP
                 spec.id == WeChatFeatures.FRIEND_CHECK.id -> FeatureKind.FRIEND_CHECK
                 else -> FeatureKind.GENERIC
@@ -752,7 +755,7 @@ internal class SettingsState(
                     activity.contentResolver, preferences, uri, hostId,
                     ai.takeIf { aiCount > 0 }, api.takeIf { apiCount > 0 }
             )
-            XLog.i("X-Menu", "导出配置：模块设置 $count 项，AI $aiCount 个，通用接口 $apiCount 个")
+            XLog.i("X-Menu", "导出配置：模块设置=$count AI=$aiCount 通用接口=$apiCount")
             buildString {
                 append("已导出${count}项模块设置")
                 if (aiCount > 0) append("、${aiCount}个 AI 接口")
@@ -825,7 +828,7 @@ internal class SettingsState(
                     }
                 }
             }
-            XLog.i("X-Menu", "导入配置：模块设置 $count 项，AI $aiCount 个，通用接口 $apiCount 个")
+            XLog.i("X-Menu", "导入配置：模块设置=$count AI=$aiCount 通用接口=$apiCount")
             if (count == 0 && aiCount == 0 && apiCount == 0) "未导入任何配置"
             else buildString {
                 append("已导入${count}项模块设置")
@@ -1006,7 +1009,13 @@ internal class SettingsState(
                 ),
                 realNameMaskReplacement = preferences.getString(
                         XSettings.KEY_REAL_NAME_MASK_REPLACEMENT, ""
-                ) ?: ""
+                ) ?: "",
+                secMsgSendEnabled = preferences.getBoolean(
+                        XSettings.KEY_SEC_MSG_SEND, XSettings.DEFAULT_SEC_MSG_SEND
+                ),
+                secMsgAntiEnabled = preferences.getBoolean(
+                        XSettings.KEY_SEC_MSG_ANTI, XSettings.DEFAULT_SEC_MSG_ANTI
+                )
         )
     }
 
@@ -1031,10 +1040,7 @@ internal class SettingsState(
                 commentAntiRecallEnabled = preferences.getBoolean(
                         XSettings.KEY_SNS_COMMENT_ANTI_RECALL, XSettings.DEFAULT_SNS_COMMENT_ANTI_RECALL
                 ),
-                commentDeletedMark = preferences.getString(
-                        XSettings.KEY_SNS_COMMENT_DELETED_MARK,
-                        XSettings.DEFAULT_SNS_COMMENT_DELETED_MARK
-                ) ?: XSettings.DEFAULT_SNS_COMMENT_DELETED_MARK
+                commentDeletedMark = rawOrBlank(XSettings.KEY_SNS_COMMENT_DELETED_MARK)
         )
     }
 
@@ -1077,30 +1083,32 @@ internal class SettingsState(
         }
     }
 
-    @SuppressLint("NewApi")
-    private fun readHostVersion(): HostVersion? = try {
-        val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            activity.packageManager.getPackageInfo(
-                    activity.packageName, PackageManager.PackageInfoFlags.of(0)
-            )
-        } else {
-            @Suppress("DEPRECATION")
-            activity.packageManager.getPackageInfo(activity.packageName, 0)
-        }
-        val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            info.longVersionCode
-        } else {
-            @Suppress("DEPRECATION")
-            info.versionCode.toLong()
-        }
-        HostVersion(
-                versionCode,
-                info.versionName ?: "?",
-                info.applicationInfo?.sourceDir ?: "",
-                com.x.host.HostRegistry.find(activity.packageName)?.label ?: "宿主"
+}
+
+/** 读取宿主版本信息，读取失败返回 null。 */
+@SuppressLint("NewApi")
+internal fun readHostVersion(context: Context): HostVersion? = try {
+    val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        context.packageManager.getPackageInfo(
+                context.packageName, PackageManager.PackageInfoFlags.of(0)
         )
-    } catch (t: Throwable) {
-        XLog.w("X", "读取宿主版本失败：${XLog.errorType(t)}")
-        null
+    } else {
+        @Suppress("DEPRECATION")
+        context.packageManager.getPackageInfo(context.packageName, 0)
     }
+    val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        info.longVersionCode
+    } else {
+        @Suppress("DEPRECATION")
+        info.versionCode.toLong()
+    }
+    HostVersion(
+            versionCode,
+            info.versionName ?: "?",
+            info.applicationInfo?.sourceDir ?: "",
+            com.x.host.HostRegistry.find(context.packageName)?.label ?: "宿主"
+    )
+} catch (t: Throwable) {
+    XLog.w("X", "读取宿主版本失败：${XLog.errorType(t)}")
+    null
 }

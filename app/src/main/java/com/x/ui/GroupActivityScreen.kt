@@ -112,7 +112,7 @@ internal fun GroupActivityScreen(
             XSwitchRow("自动发送", "以本人账号发送群内可见消息",
                     XIcons.Send, policy.autoSend,
                     controls && (policy.autoSend || policy.sendStyle == GroupSendStyle.CARD ||
-                            service?.textConstructor != null)) {
+                            com.x.feature.wechat.WeChatTextChannel.ready())) {
                 policy = policy.copy(autoSend = it)
             }
             XDropdownRow("发送样式", summary = "本人发送的群内消息样式", icon = XIcons.Messages,
@@ -138,7 +138,7 @@ internal fun GroupActivityScreen(
                     enabled = controls,
                     onChange = { templates -> policy = policy.copy(cardTemplates = templates) },
                     onSubtitleChange = { subtitles -> policy = policy.copy(cardSubtitles = subtitles) })
-            if (policy.sendStyle != GroupSendStyle.CARD && service?.textConstructor == null) XTextRow("文字发送接口暂不可用")
+            if (policy.sendStyle != GroupSendStyle.CARD && !com.x.feature.wechat.WeChatTextChannel.ready()) XTextRow("文字发送接口暂不可用")
         }
         if (operation.busy) group { XTextRow(operation.label) }
         featureFooter(feature)

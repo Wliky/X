@@ -7,6 +7,7 @@ import java.lang.reflect.Method
 import java.net.URL
 import java.util.Collections
 import java.util.WeakHashMap
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -27,6 +28,13 @@ internal object AppBrandScriptInjector {
      */
     private val injected = Collections.synchronizedMap(WeakHashMap<Any, MutableSet<String>>())
 
+    /** 本进程已经报告过的运行时缺失。 */
+    private val warned = ConcurrentHashMap.newKeySet<String>()
+
+    private fun warnOnce(tag: String, message: String) {
+        if (warned.add("$tag|$message")) XLog.w(tag, message)
+    }
+
     /**
      * 安装投递钩子。
      *
@@ -43,24 +51,14 @@ internal object AppBrandScriptInjector {
             onInjected: () -> Unit
     ) {
         val runtime = context.targetClass(RUNTIME_ID) ?: run {
-            XLog.w(tag, "小程序 JS 运行时未命中")
+            warnOnce(tag, "小程序 JS 运行时未命中")
             return
         }
         val entries = ArrayList<Method>(2)
-        runtime.declaredMethods.firstOrNull {
-            it.name == BATCH_METHOD &&
-                    it.parameterCount == 3 &&
-                    it.parameterTypes[0] == ArrayList::class.java &&
-                    it.parameterTypes[1] == String::class.java
-        }?.let(entries::add)
-        runtime.declaredMethods.firstOrNull {
-            it.name == EVALUATE_METHOD &&
-                    it.parameterCount == 3 &&
-                    it.parameterTypes[0] == URL::class.java &&
-                    it.parameterTypes[1] == String::class.java
-        }?.let(entries::add)
+        runtime.declaredMethods.firstOrNull(::isBatchMethod)?.let(entries::add)
+        runtime.declaredMethods.firstOrNull(::isEvaluateMethod)?.let(entries::add)
         if (entries.isEmpty()) {
-            XLog.w(tag, "运行时求值方法未命中：${runtime.name}")
+            warnOnce(tag, "运行时求值方法未命中：${runtime.name}")
             return
         }
         val probeLogged = AtomicBoolean(false)
@@ -86,12 +84,8 @@ internal object AppBrandScriptInjector {
                             return@Hooker result
                         }
                         try {
-                            val evaluate = self.javaClass.methods.firstOrNull {
-                                it.name == EVALUATE_METHOD &&
-                                        it.parameterCount == 3 &&
-                                        it.parameterTypes[0] == URL::class.java &&
-                                        it.parameterTypes[1] == String::class.java
-                            } ?: run {
+                            val evaluate = self.javaClass.methods.firstOrNull(::isEvaluateMethod)
+                                    ?: run {
                                 forget(self, hookId)
                                 return@Hooker result
                             }
@@ -109,7 +103,7 @@ internal object AppBrandScriptInjector {
             if (handle != null) installed++
         }
         if (installed == 0) {
-            XLog.w(tag, "运行时求值钩子安装失败")
+            warnOnce(tag, "运行时求值钩子安装失败")
         }
     }
 
@@ -124,9 +118,18 @@ internal object AppBrandScriptInjector {
         }
     }
 
-    /** 运行时批量求值的方法名。 */
-    private const val BATCH_METHOD = "G"
+    /** 运行时批量求值：(ArrayList, String, 回调) -> void，排除以 Runnable 为回调的重载。 */
+    private fun isBatchMethod(method: Method): Boolean =
+            method.returnType == Void.TYPE &&
+                    method.parameterCount == 3 &&
+                    method.parameterTypes[0] == ArrayList::class.java &&
+                    method.parameterTypes[1] == String::class.java &&
+                    method.parameterTypes[2] != Runnable::class.java
 
-    /** 运行时执行字符串脚本的方法名。 */
-    private const val EVALUATE_METHOD = "V"
+    /** 运行时执行字符串脚本：(URL, String, ValueCallback) -> void。 */
+    private fun isEvaluateMethod(method: Method): Boolean =
+            method.returnType == Void.TYPE &&
+                    method.parameterCount == 3 &&
+                    method.parameterTypes[0] == URL::class.java &&
+                    method.parameterTypes[1] == String::class.java
 }

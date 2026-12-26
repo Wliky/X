@@ -4,6 +4,7 @@ import com.x.config.XConfig
 import com.x.core.MethodDescriptor
 import com.x.core.Reflect
 import com.x.core.XLog
+import com.x.diagnostics.FeatureCapability
 import com.x.diagnostics.XDiagnostics
 import com.x.feature.Feature
 import com.x.feature.FeatureContext
@@ -39,7 +40,9 @@ class MiniProgramVideoAdsFeature : Feature {
         val bridge = Reflect.classOf(BRIDGE_CLASS, context.loader)
         if (bridge == null) {
             XLog.w(TAG, "JS Bridge 未命中：$BRIDGE_CLASS")
+            FeatureCapability.runtimeFailure(spec.id, "JS Bridge 未命中")
         } else {
+            FeatureCapability.clearRuntime(spec.id, "JS Bridge")
             installBridgeEvents(context, bridge, enabled)
             installCallbacks(context, bridge, enabled)
         }
@@ -85,6 +88,7 @@ class MiniProgramVideoAdsFeature : Feature {
                 String::class.java, String::class.java, Int::class.javaPrimitiveType,
                 String::class.java) ?: run {
             XLog.w(TAG, "subscribeHandler 未命中")
+            FeatureCapability.runtimeFailure(spec.id, "订阅事件通道未命中")
             return
         }
         val announced = AtomicBoolean(false)
@@ -112,7 +116,9 @@ class MiniProgramVideoAdsFeature : Feature {
         )
         if (handle == null) {
             XLog.w(TAG, "subscribeHandler 钩子安装失败")
+            FeatureCapability.runtimeFailure(spec.id, "订阅事件通道安装失败")
         } else {
+            FeatureCapability.clearRuntime(spec.id, "订阅事件通道")
             XLog.i(TAG, "订阅事件通道已安装：" + MethodDescriptor.signature(method))
         }
     }
@@ -164,6 +170,8 @@ class MiniProgramVideoAdsFeature : Feature {
                 names.add(MethodDescriptor.signature(method))
             }
         }
+        if (installed > 0) FeatureCapability.clearRuntime(spec.id, "回调通道")
+        else FeatureCapability.runtimeFailure(spec.id, "回调通道未安装")
         XLog.i(TAG, "回调通道接管 $installed/${channels.size} 个：" + names.joinToString(","))
     }
 
@@ -171,14 +179,17 @@ class MiniProgramVideoAdsFeature : Feature {
     private fun installChannelsRewardResult(context: FeatureContext, enabled: () -> Boolean) {
         val receiver = context.targetClass("channels_reward_receiver") ?: run {
             XLog.w(TAG, "渠道奖励结果接收器未命中")
+            FeatureCapability.runtimeFailure(spec.id, "渠道奖励结果接收器未命中")
             return
         }
         val processResult = Reflect.classOf(PROCESS_RESULT_CLASS, context.loader) ?: run {
             XLog.w(TAG, "IPC 结果类未命中：$PROCESS_RESULT_CLASS")
+            FeatureCapability.runtimeFailure(spec.id, "渠道奖励结果接收器未命中")
             return
         }
         val method = Reflect.methodOrNull(receiver, "onReceiveResult", processResult) ?: run {
             XLog.w(TAG, "onReceiveResult 未命中：${receiver.name}")
+            FeatureCapability.runtimeFailure(spec.id, "渠道奖励结果接收器未命中")
             return
         }
         val handle = context.hooks.hook(
@@ -198,7 +209,9 @@ class MiniProgramVideoAdsFeature : Feature {
         )
         if (handle == null) {
             XLog.w(TAG, "onReceiveResult 钩子安装失败")
+            FeatureCapability.runtimeFailure(spec.id, "渠道奖励结果接收器未命中")
         } else {
+            FeatureCapability.clearRuntime(spec.id, "渠道奖励结果接收器")
             XLog.i(TAG, "直播奖励结果通道已安装：" + MethodDescriptor.signature(method))
         }
     }
@@ -271,7 +284,9 @@ class MiniProgramVideoAdsFeature : Feature {
         }
         if (installed == 0) {
             XLog.w(TAG, "试玩广告状态桥未命中")
+            FeatureCapability.runtimeFailure(spec.id, "试玩广告状态桥未命中")
         } else {
+            FeatureCapability.clearRuntime(spec.id, "试玩广告状态桥")
             XLog.i(TAG, "试玩广告状态桥接管 $installed/${PLAYABLE_STATUS_TARGETS.size} 个：" +
                     names.joinToString(","))
         }

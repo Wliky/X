@@ -8,6 +8,7 @@ import com.x.config.ConfigSource
 import com.x.config.XConfig
 import com.x.core.Reflect
 import com.x.core.XLog
+import com.x.diagnostics.FeatureCapability
 import com.x.feature.Feature
 import com.x.feature.FeatureContext
 import com.x.feature.FeatureRuntime
@@ -55,7 +56,12 @@ class FriendCheckFeature : Feature {
         val labelApply = requireNotNull(context.target("contact_label_apply")) { "设置联系人标签接口未解析" }
         val profile = requireNotNull(context.target("profile_contact_init")) { "联系人资料页入口未解析" }
         val queueInstalled = WeChatNetQueue.install(context)
-        if (!queueInstalled) XLog.w(TAG, "网络队列捕获点未就绪")
+        if (!queueInstalled) {
+            XLog.w(TAG, "网络队列捕获点未就绪")
+            FeatureCapability.runtimeFailure(spec.id, "网络队列捕获点未就绪")
+        } else {
+            FeatureCapability.clearRuntime(spec.id, "网络队列捕获点")
+        }
         val api = HostWriteApi(context)
         val host = WeChatFriendCheckHost(
                 context, api, ctor, delete, labelList, labelAdd, labelApply, profile.declaringClass
@@ -86,7 +92,7 @@ class FriendCheckFeature : Feature {
             result
         }, "x.friend_check.callback")
         installOpenHooks(context)
-        XLog.i(TAG, "好友删除检测已接管：${scene.name}#${callback.name}")
+        XLog.d(TAG, "好友删除检测已接管：${scene.name}#${callback.name}")
     }
 
     private fun openContentIntent(app: android.content.Context): android.app.PendingIntent? {
@@ -105,7 +111,13 @@ class FriendCheckFeature : Feature {
     }
 
     private fun installOpenHooks(context: FeatureContext) {
-        val launcher = runCatching { Class.forName(WECHAT_LAUNCHER, false, context.loader) }.getOrNull() ?: return
+        val launcher = runCatching { Class.forName(WECHAT_LAUNCHER, false, context.loader) }.getOrNull()
+        if (launcher == null) {
+            XLog.w(TAG, "主界面入口未命中，无法从通知打开好友检测")
+            FeatureCapability.runtimeFailure(spec.id, "主界面入口未命中")
+            return
+        }
+        FeatureCapability.clearRuntime(spec.id, "主界面入口")
         val onCreate = Reflect.methodUp(launcher, "onCreate", android.os.Bundle::class.java)
         if (onCreate != null) {
             context.hooks.hook(onCreate, XposedInterface.Hooker { chain ->

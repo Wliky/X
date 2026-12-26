@@ -1,4 +1,4 @@
-﻿package com.x.feature.qq
+package com.x.feature.qq
 
 import android.content.SharedPreferences
 import android.os.Handler
@@ -12,6 +12,7 @@ import com.x.config.ConfigSource
 import com.x.config.XConfig
 import com.x.core.Reflect
 import com.x.core.XLog
+import com.x.diagnostics.FeatureCapability
 import com.x.diagnostics.XDiagnostics
 import com.x.feature.Feature
 import com.x.feature.FeatureContext
@@ -81,8 +82,10 @@ class QqAntiRecallFeature : Feature {
         if (installServiceHook(context, loader)) hooked++
         if (hooked == 0) {
             XLog.w(TAG, "QQ 防撤回未挂上列表或服务回调")
+            FeatureCapability.runtimeFailure(ID, "列表或服务回调未挂上", required = true)
         } else {
-            XLog.i(TAG, "QQ 防撤回已注册 $hooked 个列表、成项或服务入口")
+            FeatureCapability.clearRuntime(ID, "列表或服务回调")
+            XLog.d(TAG, "QQ 防撤回已注册 $hooked 个列表、成项或服务入口")
         }
         ensurePushHook(context, loader)
     }
@@ -251,7 +254,7 @@ class QqAntiRecallFeature : Feature {
         }
 
         if (result.recalls == null && result.recallCandidate) {
-            XLog.w(TAG, "撤回指令未解析出内容（$command）：长度=${payload.size}")
+            XLog.w(TAG, "撤回指令未解析出内容：command=$command 长度=${payload.size}")
             XLog.sample(TAG) { "撤回包：${QqProto.dumpShape(payload, 6)}" }
         }
 
@@ -504,8 +507,7 @@ class QqAntiRecallFeature : Feature {
         val live = (if (id != 0L) CACHE[id] else null) ?: BY_SEQ[peer to seq]
         val cached = live ?: reloaded(loader, id, peer, seq)
         if (cached == null) {
-            XLog.w(TAG, "灰条无原文：消息号 $id，序号 $seq，来源 $from，会话长度=${peer.length}，" +
-                    "撤回元素=$revoke，类型=${QqAccess.msgType(loader, record)}")
+            XLog.w(TAG, "灰条无原文：消息号=$id 序号=$seq 来源=$from 会话长度=${peer.length} 撤回元素=$revoke 类型=${QqAccess.msgType(loader, record)}")
             return false
         }
         if (cached.elements.isEmpty()) return false
@@ -550,13 +552,11 @@ class QqAntiRecallFeature : Feature {
             }
         }
         if (!write()) {
-            XLog.w(TAG, "还原元素失败：消息号 $id，序号 $seq，存档类型=${cached.type}/${cached.subType}，" +
-                    "记录类型=$originalType/$originalSubType，元素数=${elements.size}")
+            XLog.w(TAG, "还原元素失败：消息号=$id 序号=$seq 存档类型=${cached.type}/${cached.subType} 记录类型=$originalType/$originalSubType 元素数=${elements.size}")
             return false
         }
-        XLog.i(TAG, "撤回已还原${if (live == null) "（存档）" else ""}：消息号 $id，序号 $seq，来源 $from，" +
-                "还原前 $originalType/$originalSubType，还原后 ${QqAccess.msgType(loader, record)}/" +
-                "${QqAccess.subMsgType(loader, record)}，元素=[${QqAccess.elementKinds(loader, record)}]")
+        XLog.i(TAG, "撤回已还原${if (live == null) "（存档）" else ""}：消息号=$id 序号=$seq 来源=$from 还原前=$originalType/$originalSubType " +
+                "还原后=${QqAccess.msgType(loader, record)}/${QqAccess.subMsgType(loader, record)} 元素=[${QqAccess.elementKinds(loader, record)}]")
         return true
     }
 
@@ -644,7 +644,7 @@ class QqAntiRecallFeature : Feature {
             cached.shot ?: snapshot(cached.elements)
         }
         if (!plain && shot == null) {
-            XLog.w(TAG, "媒体原文存档失败：消息号 $id，序号 $seq，元素数=${cached.elements.size}")
+            XLog.w(TAG, "媒体原文存档失败：消息号=$id 序号=$seq 元素数=${cached.elements.size}")
             return
         }
         stash(id, cached.peer, cached.chatType, cached.type, cached.subType,
@@ -712,7 +712,7 @@ class QqAntiRecallFeature : Feature {
                 XLog.w(TAG, "原文存档写入失败：消息号 $id，序号 $seq")
                 return
             }
-            XLog.i(TAG, "存档原文：消息号 $id，正文长度 ${text.length}，元素快照=${!shot.isNullOrEmpty()}，序号 $seq")
+            XLog.i(TAG, "存档原文：消息号=$id 正文长度=${text.length} 元素快照=${!shot.isNullOrEmpty()} 序号=$seq")
         } catch (error: Exception) {
             XLog.w(TAG, "原文存档写入异常：${XLog.errorType(error)}")
         }
@@ -1021,8 +1021,7 @@ class QqAntiRecallFeature : Feature {
             announced.remove(key)
             return
         }
-        XLog.i(TAG, "撤回提示：会话 $peer，序号 ${recall.msgSeq}，昵称长度=${displayName.length}，" +
-                "正文长度=${content.length}，文案长度=${text.length}")
+        XLog.i(TAG, "撤回提示：会话=$peer 序号=${recall.msgSeq} 昵称长度=${displayName.length} 正文长度=${content.length} 文案长度=${text.length}")
         XLog.sample(TAG) { "撤回提示：昵称=$displayName，正文=$content，文案=$text" }
         val seq = recall.msgSeq.takeIf { it != 0L } ?: recall.senderMsgSeq
         MAIN.post {

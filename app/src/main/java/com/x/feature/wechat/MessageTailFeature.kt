@@ -5,6 +5,7 @@ import com.x.config.ConfigSource
 import com.x.config.XConfig
 import com.x.config.XSettings
 import com.x.core.XLog
+import com.x.diagnostics.FeatureCapability
 import com.x.diagnostics.XDiagnostics
 import com.x.feature.Feature
 import com.x.feature.FeatureContext
@@ -91,15 +92,20 @@ class MessageTailFeature : Feature {
                 },
                 "x.message_tail.extract"
         )
-        QuoteReplay.sender(context.loader)?.let {
-            sender = it
+        val replaySender = QuoteReplay.sender(context.loader)
+        if (replaySender == null) {
+            FeatureCapability.runtimeFailure(spec.id, "应用消息发送入口未命中")
+        } else {
+            sender = replaySender
             try {
-                installSerializer(context.hooks, it)
+                installSerializer(context.hooks, replaySender)
             } catch (t: Throwable) {
                 XLog.w(TAG, "应用消息序列化接管失败：" + XLog.errorType(t))
+                FeatureCapability.runtimeFailure(spec.id, "应用消息序列化接管失败")
             }
         }
-        XLog.i(TAG, "消息小尾巴已接管")
+        if (replaySender != null && serializerHooked) FeatureCapability.clearRuntime(spec.id, "应用消息")
+        XLog.d(TAG, "消息小尾巴已接管")
     }
 
     /** 接管应用消息 XML 序列化，在本次发送的 `<msg>` 里补充来源信息。 */
@@ -131,7 +137,7 @@ class MessageTailFeature : Feature {
                     "x.message_tail.xml"
             )
             serializerHooked = true
-            XLog.i(TAG, "应用消息序列化已接管：${appMsg.name}#${build.name}")
+            XLog.d(TAG, "应用消息序列化已接管：${appMsg.name}#${build.name}")
         }
     }
 
@@ -160,10 +166,12 @@ class MessageTailFeature : Feature {
                 ?: throw IllegalStateException("微信未返回发送结果")
         val code = (result.first as? Number)?.toInt() ?: -1
         if (code != 0) throw IllegalStateException("微信发送返回 code=$code")
+        FeatureCapability.clearRuntime(spec.id, "小尾巴发送")
         XLog.i(TAG, "小尾巴已发送：${tail.name}，正文长度 ${text.length}，样式 卡片")
         true
     } catch (t: Throwable) {
         XLog.w(TAG, "小尾巴发送失败，回退原文字消息：" + XLog.errorType(t))
+        FeatureCapability.runtimeFailure(spec.id, "小尾巴发送失败")
         false
     }
 }

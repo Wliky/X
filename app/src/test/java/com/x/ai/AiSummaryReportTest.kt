@@ -19,8 +19,8 @@ class AiSummaryReportTest {
         assertEquals(2, result.participants)
         assertEquals(1L, result.unknownSenders)
         assertEquals(4L, result.hours.sum())
-        assertEquals(listOf(AiSummaryMember("群昵称", 2), AiSummaryMember("我", 1)), result.members)
-        assertEquals(listOf("alice" to "group@chatroom"), calls)
+        assertEquals(listOf(AiSummaryMember("群昵称", 2), AiSummaryMember("备注", 1)), result.members)
+        assertEquals(listOf("alice" to "group@chatroom", "self" to "group@chatroom"), calls)
     }
 
     @Test fun `私聊正文冒号换行保持原文且自己不算对方`() {
@@ -162,6 +162,20 @@ class AiSummaryReportTest {
         val message = AiMessage(1, 1, false, "<appmsg><type>2001</type></appmsg>😀")
         assertEquals(AiMessageKind.TEXT, AiMessageContent.kind(message))
         assertEquals(AiMessageKind.VIDEO, AiMessageContent.kind(message.copy(type = 62)))
+    }
+
+    @Test fun `本地统计摘要包含每人各类型条数`() {
+        val collector = AiSummaryCollector("self", "g@chatroom",
+                { id, _ -> if (id == "alice") "群昵称" else "备注" }, ZoneId.of("UTC"))
+        val at = 1_800_000_000_000L
+        collector.add(AiMessage(1, at, false, "alice:\n你好", 1))
+        collector.add(AiMessage(2, at, false, "alice:\n<videomsg/>", 43))
+        collector.add(AiMessage(3, at, false, "alice:\n<videomsg/>", 43))
+        collector.add(AiMessage(4, at, false, "bob:\n<msg/>", 3))
+        val digest = collector.promptDigest()
+        assertTrue(digest.contains("消息总数 4 条"))
+        assertTrue(digest.contains("群昵称：共 3 条（文字 1 条、视频 2 条）"))
+        assertTrue(digest.contains("备注：共 1 条（图片 1 条）"))
     }
 
     @Test fun `位置名片音乐与视频各自归类`() {

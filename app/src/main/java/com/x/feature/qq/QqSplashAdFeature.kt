@@ -4,6 +4,7 @@ import android.view.View
 import com.x.config.XConfig
 import com.x.core.Reflect
 import com.x.core.XLog
+import com.x.diagnostics.FeatureCapability
 import com.x.feature.Feature
 import com.x.feature.FeatureContext
 import com.x.feature.wechat.FeatureSwitch
@@ -22,11 +23,13 @@ class QqSplashAdFeature : Feature {
     override fun install(context: FeatureContext) {
         val type = Reflect.classOf(MANAGER_CLASS, context.loader) ?: run {
             XLog.w(TAG, "闪屏广告管理器未命中：$MANAGER_CLASS")
+            FeatureCapability.runtimeFailure(spec.id, "闪屏广告管理器未命中", required = true)
             return
         }
         val candidates = candidates(type)
         if (candidates.isEmpty()) {
             XLog.w(TAG, "闪屏广告视图方法未命中：$MANAGER_CLASS")
+            FeatureCapability.runtimeFailure(spec.id, "闪屏广告视图方法未命中", required = true)
             return
         }
         var installed = 0
@@ -45,7 +48,9 @@ class QqSplashAdFeature : Feature {
             )
             if (handle != null) installed++
         }
-        XLog.i(TAG, "闪屏广告已接管 $installed/${candidates.size} 个：" +
+        if (installed > 0) FeatureCapability.clearRuntime(spec.id, "闪屏广告")
+        else FeatureCapability.runtimeFailure(spec.id, "闪屏广告钩子未安装", required = true)
+        XLog.d(TAG, "闪屏广告已接管 $installed/${candidates.size} 个：" +
                 candidates.joinToString(",") { it.name })
     }
 

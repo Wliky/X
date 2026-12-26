@@ -110,7 +110,7 @@ internal class PaymentEngine(private val context: FeatureContext, private val sp
         fun dispatch() {
             guarded(task) {
                 if (!WeChatNetQueue.ready()) {
-                    if (SystemClock.elapsedRealtime() >= deadline) fail(task, "$stage：网络队列未就绪")
+                    if (SystemClock.elapsedRealtime() >= deadline) fail(task, "$stage：网络队列未就绪", service = true)
                     else delayed[task] = worker.schedule({ delayed.remove(task); dispatch() }, 100, TimeUnit.MILLISECONDS)
                     return@guarded
                 }
@@ -123,7 +123,7 @@ internal class PaymentEngine(private val context: FeatureContext, private val sp
                 }
                 if (!submitted) {
                     synchronized(pending) { pending.remove(request) }
-                    fail(task, "$stage：请求未提交", confirmed = allowed(task))
+                    fail(task, "$stage：请求未提交", confirmed = allowed(task), service = true)
                 } else {
                     report(task, "${stage}已提交，模块耗时 ${SystemClock.elapsedRealtime() - task.arrived}ms")
                     synchronized(pending) {
@@ -140,17 +140,17 @@ internal class PaymentEngine(private val context: FeatureContext, private val sp
 
     fun success(task: PaymentTask, fen: Long) {
         if (!current(task)) return
-        if (fen <= 0) { fail(task, "收款响应金额无效"); return }
+        if (fen <= 0) { fail(task, "收款响应金额无效", service = true); return }
         try {
             if (ledger.record(task.owner, kind, task.id, fen)) XDiagnostics.hit(context.diagnostics, spec.id)
             report(task, "领取成功，模块总耗时 ${SystemClock.elapsedRealtime() - task.arrived}ms")
         } finally { active.remove(key(task), task) }
     }
 
-    fun fail(task: PaymentTask, reason: String, confirmed: Boolean = true) {
+    fun fail(task: PaymentTask, reason: String, confirmed: Boolean = true, service: Boolean = false) {
         if (active.remove(key(task), task)) {
             if (confirmed) {
-                XDiagnostics.fail(spec.id)
+                if (service) XDiagnostics.serviceFailure(spec.id) else XDiagnostics.fail(spec.id)
                 runCatching { ledger.failure(task.owner, kind, task.id) }
                         .onFailure { XLog.w("X/Payment", "失败统计保存失败") }
             }

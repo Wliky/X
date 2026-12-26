@@ -79,7 +79,8 @@ object SnsFakeOverlay {
             val text: String = "",
             val supported: Boolean = true,
             val hasText: Boolean = false,
-            val hasMedia: Boolean = false
+            val hasMedia: Boolean = false,
+            val card: Boolean = false
     )
 
     /** 转发弹窗选择的内容范围。 */
@@ -233,7 +234,7 @@ object SnsFakeOverlay {
     private fun reportFailure(activity: Activity, error: Throwable) {
         XLog.e("X/SnsFake", "朋友圈弹窗操作失败", error)
         if (!activity.isFinishing && !activity.isDestroyed) {
-            runCatching { com.x.core.XToast.show(activity, "朋友圈弹窗操作失败，请查看日志") }
+            try { com.x.core.XToast.show(activity, "朋友圈弹窗操作失败，请查看日志") } catch (_: Throwable) { }
         }
     }
 
@@ -436,7 +437,7 @@ object SnsFakeOverlay {
         }
         var scope by remember(scopes) { mutableStateOf(scopes.firstOrNull()) }
         var target by remember { mutableStateOf(ForwardTarget.CHAT) }
-        val canForward = content.supported && scope in scopes
+        val canForward = content.supported && (content.card || scope in scopes)
         WindowDialog(
             show = show,
             title = "转发朋友圈",
@@ -449,7 +450,10 @@ object SnsFakeOverlay {
                     if (canForward) {
                         XDialogActions(
                             primaryText = "继续",
-                            onPrimary = { scope?.let { onForward(it, target) } },
+                            onPrimary = {
+                                if (content.card) onForward(scope ?: ForwardScope.TEXT, target)
+                                else scope?.let { onForward(it, target) }
+                            },
                             onClose = onClose
                         )
                     } else {
@@ -472,20 +476,26 @@ object SnsFakeOverlay {
                     )
                 }
                 if (canForward) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        XFieldLabel("转发内容")
-                        if (scopes.size > 1) {
-                            XTabs(
-                                tabs = listOf("图文", "仅文案", "仅媒体"),
-                                selected = scopes.indexOf(scope),
-                                onSelected = { scope = scopes[it] },
-                                horizontalPadding = 0.dp
-                            )
-                        } else {
-                            XDialogHint(
-                                text = if (scope == ForwardScope.TEXT) "仅文案" else "仅媒体",
-                                modifier = Modifier.padding(start = 4.dp)
-                            )
+                    if (scopes.isNotEmpty()) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            XFieldLabel("转发内容")
+                            if (scopes.size > 1) {
+                                XTabs(
+                                    tabs = listOf("图文", "仅文案", "仅媒体"),
+                                    selected = scopes.indexOf(scope),
+                                    onSelected = { scope = scopes[it] },
+                                    horizontalPadding = 0.dp
+                                )
+                            } else {
+                                XDialogHint(
+                                    text = when (scope) {
+                                        ForwardScope.TEXT -> "仅文案"
+                                        ForwardScope.MEDIA -> "仅媒体"
+                                        else -> "图文"
+                                    },
+                                    modifier = Modifier.padding(start = 4.dp)
+                                )
+                            }
                         }
                     }
                     Column(modifier = Modifier.fillMaxWidth()) {

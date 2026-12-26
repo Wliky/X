@@ -11,3 +11,4 @@ keystore.properties
 tmp/
 .tmp/
 tmp-*/
+.codebuddy/

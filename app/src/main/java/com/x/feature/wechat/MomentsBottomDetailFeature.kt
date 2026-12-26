@@ -11,6 +11,7 @@ import com.x.config.XSettings
 import com.x.core.XLog
 import com.x.data.SnsMarkStore
 import com.x.data.XDataStore
+import com.x.diagnostics.FeatureCapability
 import com.x.diagnostics.XDiagnostics
 import com.x.feature.Feature
 import com.x.feature.FeatureContext
@@ -144,8 +145,12 @@ class MomentsBottomDetailFeature : Feature {
         installed += installProfile(context, config, diagnostics, id)
         installed += installDetailPage(context, config, diagnostics, id)
         installed += installBindPage(context, config, diagnostics, id)
-        XLog.i(TAG, "底部详情接管 $installed 个：时间 " + (time != null) +
-                " group=" + (group != null))
+        if (installed == 0) {
+            FeatureCapability.runtimeFailure(spec.id, "朋友圈详情锚点未命中", required = true)
+        } else {
+            FeatureCapability.clearRuntime(spec.id, "朋友圈详情")
+        }
+        XLog.i(TAG, "底部详情接管：数量=$installed 时间=${time != null} group=${group != null}")
     }
 
     /** 详情页：单条动态的时间由页面自己拼，只能按视图树回写。 */
@@ -429,8 +434,7 @@ class MomentsBottomDetailFeature : Feature {
         val item = context.target("moments_detail_item")
         val formatter = context.target("moments_detail_formatter")
         if (item == null || formatter == null) {
-            XLog.w(TAG, "个人主页锚点缺失：条目 " + (item != null) +
-                    " formatter=" + (formatter != null))
+            XLog.w(TAG, "个人主页锚点缺失：条目=${item != null} formatter=${formatter != null}")
             return 0
         }
         var installed = 0

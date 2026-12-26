@@ -99,6 +99,21 @@ class FeatureSearchTest {
     }
 
     @Test
+    fun partialFeatureKeepsSummaryAndReadableLimitation() {
+        val partial = feature.copy(
+                enabled = true,
+                healthState = HealthState.PARTIAL,
+                limitationReason = com.x.diagnostics.FeatureCapability.PARTIAL_CHANGED + "：朋友圈对象"
+        )
+        assertTrue(partial.limited())
+        assertFalse(partial.unavailable())
+        assertFalse(partial.listSummary().contains(com.x.diagnostics.FeatureCapability.PARTIAL_CHANGED))
+        assertEquals("在本机动态添加虚构点赞", partial.listSummary())
+        assertEquals("朋友圈对象", partial.limitationDetail())
+        assertEquals("发送失败", partial.copy(limitationReason = "发送失败").limitationDetail())
+    }
+
+    @Test
     fun healthStateDoesNotDependOnDisplayBadge() {
         val stateOnly = feature.copy(
                 switchEnabled = true,

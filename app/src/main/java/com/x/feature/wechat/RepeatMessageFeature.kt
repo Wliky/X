@@ -9,6 +9,7 @@ import com.x.config.ConfigSource
 import com.x.config.XConfig
 import com.x.core.Reflect
 import com.x.core.XLog
+import com.x.diagnostics.FeatureCapability
 import com.x.feature.Feature
 import com.x.feature.FeatureContext
 import com.x.feature.FeatureRegistry
@@ -48,6 +49,7 @@ class RepeatMessageFeature : Feature {
         ChatMenuHost.install(context)
         RepeatTransparentHook.install(context)
         MessageSwipe(context).install()
+        FeatureCapability.clearRuntime(spec.id, "复读")
     }
 
     companion object {
@@ -149,8 +151,10 @@ object RepeatLogic {
     private fun start(activity: Activity, intent: Intent) {
         try {
             activity.startActivity(intent)
+            FeatureCapability.clearRuntime(WeChatFeatures.REPEAT_MESSAGE.id, "复读启动")
         } catch (throwable: Throwable) {
             XLog.w(TAG, "复读启动失败：$throwable")
+            FeatureCapability.runtimeFailure(WeChatFeatures.REPEAT_MESSAGE.id, "复读启动失败")
             UiSupport.toast(activity, "复读启动失败")
         }
     }
@@ -160,6 +164,22 @@ object RepeatLogic {
         if (activity.isFinishing || activity.isDestroyed || talker.isBlank() || !file.isFile || file.length() <= 0) return false
         val intent = sendIntent(activity, talker, 0).apply {
             putExtra("Retr_File_Name", file.absolutePath)
+            putExtra("Retr_Compress_Type", 0)
+            putExtra("Retr_Scene", 0)
+            putExtra("Retr_MsgFromScene", 2)
+        }
+        return try { activity.startActivity(intent); true } catch (_: Exception) { false }
+    }
+
+    /** 多张图片一次交给微信原生转发页合并展示；单张仍走单图发送。 */
+    internal fun sendImages(activity: Activity, talker: String, files: List<java.io.File>): Boolean {
+        if (files.isEmpty()) return false
+        if (files.size == 1) return sendImage(activity, talker, files.first())
+        if (activity.isFinishing || activity.isDestroyed || talker.isBlank()) return false
+        if (files.any { !it.isFile || it.length() <= 0 }) return false
+        val intent = sendIntent(activity, talker, 0).apply {
+            putExtra("Retr_File_Name", files.first().absolutePath)
+            putExtra("Retr_File_Path_List", ArrayList(files.map { it.absolutePath }))
             putExtra("Retr_Compress_Type", 0)
             putExtra("Retr_Scene", 0)
             putExtra("Retr_MsgFromScene", 2)
@@ -244,9 +264,11 @@ object RepeatTransparentHook {
                     },
                     TRANSPARENT_HOOK_ID
             )
-            XLog.i(TAG, "静默转发页已接管")
+            XLog.d(TAG, "静默转发页已接管")
+            FeatureCapability.clearRuntime(WeChatFeatures.REPEAT_MESSAGE.id, "静默转发页")
         } catch (throwable: Throwable) {
             XLog.w(TAG, "静默转发页未安装：$throwable")
+            FeatureCapability.runtimeFailure(WeChatFeatures.REPEAT_MESSAGE.id, "静默转发页未安装")
         }
     }
 

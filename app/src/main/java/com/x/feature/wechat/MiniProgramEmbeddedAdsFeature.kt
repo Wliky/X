@@ -1,5 +1,7 @@
 package com.x.feature.wechat
 
+import com.x.core.XLog
+import com.x.diagnostics.FeatureCapability
 import com.x.feature.Feature
 import com.x.feature.FeatureContext
 import io.github.libxposed.api.XposedInterface
@@ -9,9 +11,20 @@ class MiniProgramEmbeddedAdsFeature : Feature {
     override val spec = WeChatFeatures.MINI_PROGRAM_EMBEDDED_ADS
 
     override fun install(context: FeatureContext) {
-        val request = checkNotNull(context.targetClass("mini_ad_request"))
+        val request = context.targetClass("mini_ad_request")
+        val transfer = context.target("brand_ad_transfer")
+        if (request == null || transfer == null) {
+            XLog.w("X/MiniEmbedded", "广告请求或响应入口未命中，功能不可用")
+            FeatureCapability.runtimeFailure(spec.id, "广告请求或响应入口未命中", required = true)
+            return
+        }
         val constructors = request.declaredConstructors.filter { String::class.java in it.parameterTypes }
-        check(constructors.isNotEmpty()) { "广告请求构造入口缺失" }
+        if (constructors.isEmpty()) {
+            XLog.w("X/MiniEmbedded", "广告请求构造入口缺失，功能不可用")
+            FeatureCapability.runtimeFailure(spec.id, "广告请求构造入口缺失", required = true)
+            return
+        }
+        FeatureCapability.clearRuntime(spec.id, "广告请求")
         for (constructor in constructors) {
             context.hooks.hook(constructor, XposedInterface.Hooker { chain ->
                 if (!enabled(context)) return@Hooker chain.proceed()
@@ -27,7 +40,6 @@ class MiniProgramEmbeddedAdsFeature : Feature {
                 chain.proceed(arguments)
             }, "x.mini_embedded.request.${constructor.parameterCount}")
         }
-        val transfer = checkNotNull(context.target("brand_ad_transfer"))
         context.hooks.hook(transfer, XposedInterface.Hooker { chain ->
             if (enabled(context)) {
                 chain.args.firstOrNull()?.let { result ->

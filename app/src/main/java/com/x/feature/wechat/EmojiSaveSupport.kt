@@ -22,11 +22,19 @@ private val MD5_ANY = Regex("[0-9a-fA-F]{32}")
 /** 表情文件定位与解码：md5 查表情行、按路径读密文、交给微信解密、WXAM 转码后落盘。 */
 object EmojiSaveSupport {
 
+    private class Decoder(val method: Method, val offlineFlag: Boolean)
+
     @Volatile
-    private var cachedDecoder: Method? = null
+    private var cachedDecoder: Decoder? = null
 
     @Volatile
     private var decoderLoader: ClassLoader? = null
+
+    @Volatile
+    private var decoderResolved = false
+
+    /** 表情解密入口是否可用。 */
+    fun decoderAvailable(loader: ClassLoader): Boolean = decoder(loader) != null
 
     /** 读取一条表情消息并保存成图片，返回落盘后的绝对路径。 */
     fun save(context: Context, loader: ClassLoader, imgPath: String?, content: String?): String? {
@@ -112,36 +120,46 @@ object EmojiSaveSupport {
 
     private fun decodeEmoji(loader: ClassLoader, emoji: Any?, md5: String): ByteArray? {
         if (emoji == null) return null
-        val method = decoder(loader) ?: return null
-        val owner = if (Modifier.isStatic(method.modifiers)) null else singleton(method.declaringClass)
-        val value = Reflect.invoke(owner, method, emoji) as? ByteArray ?: return null
+        val entry = decoder(loader) ?: return null
+        val owner = if (Modifier.isStatic(entry.method.modifiers)) null else singleton(entry.method.declaringClass)
+        val value = try {
+            if (entry.offlineFlag) Reflect.invoke(owner, entry.method, emoji, false) as? ByteArray
+            else Reflect.invoke(owner, entry.method, emoji) as? ByteArray
+        } catch (throwable: Throwable) {
+            XLog.w(TAG, "表情解密调用失败：${XLog.errorType(throwable)}")
+            null
+        } ?: return null
         return decode(loader, value, "微信解密:$md5")
     }
 
-    private fun decoder(loader: ClassLoader): Method? {
-        if (decoderLoader === loader) cachedDecoder?.let { return it }
+    private fun decoder(loader: ClassLoader): Decoder? {
+        if (decoderLoader === loader && decoderResolved) return cachedDecoder
         synchronized(this) {
-            if (decoderLoader === loader) cachedDecoder?.let { return it }
+            if (decoderLoader === loader && decoderResolved) return cachedDecoder
             val found = findDecoder(loader)
+            cachedDecoder = found
+            decoderLoader = loader
+            decoderResolved = true
             if (found == null) {
                 XLog.w(TAG, "表情解密入口缺失：${WeChatSymbols.EMOJI_DECODER}")
             } else {
-                cachedDecoder = found
-                decoderLoader = loader
-                XLog.i(TAG, "表情解密入口：${found.declaringClass.name}#${found.name}")
+                XLog.i(
+                        TAG,
+                        "表情解密入口：${found.method.declaringClass.name}#${found.method.name}" +
+                                if (found.offlineFlag) "（离线）" else ""
+                )
             }
             return found
         }
     }
 
-    private fun findDecoder(loader: ClassLoader): Method? {
+    private fun findDecoder(loader: ClassLoader): Decoder? {
         val clazz = Reflect.classOf(WeChatSymbols.EMOJI_DECODER, loader) ?: return null
-        val methods = Reflect.matchingMethods(clazz) { method ->
-            method.parameterTypes.size == 1 &&
-                    method.returnType == ByteArray::class.java &&
-                    method.parameterTypes[0].name.contains("EmojiInfo")
-        }
-        return methods.firstOrNull { !Modifier.isStatic(it.modifiers) }
+        val methods = Reflect.matchingMethods(clazz, WeChatSymbols::isEmojiDecoderMethod)
+        val legacy = methods.firstOrNull { it.parameterTypes.size == 1 }
+        if (legacy != null) return Decoder(legacy, offlineFlag = false)
+        val offline = methods.firstOrNull { it.parameterTypes.size == 2 }
+        return offline?.let { Decoder(it, offlineFlag = true) }
     }
 
     /** 解密入口是实例方法，同类里有一个静态无参、返回自身的方法给出单例。 */

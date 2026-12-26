@@ -406,8 +406,10 @@ internal class AiSummaryProcessor(
 }
 
 
+private val httpRetryCode = Regex("HTTP (429|5[0-9]{2})\\b")
+
 internal fun retryableTextRequest(error: Exception): Boolean {
     val message = error.message.orEmpty()
     return error is java.net.SocketTimeoutException || message.startsWith("模型响应超时") ||
-            Regex("HTTP (429|5[0-9]{2})\\b").containsMatchIn(message.substringBefore('：'))
+            httpRetryCode.containsMatchIn(message.substringBefore('：'))
 }

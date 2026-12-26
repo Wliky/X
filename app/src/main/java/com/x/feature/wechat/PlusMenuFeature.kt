@@ -8,6 +8,7 @@ import android.widget.ImageView
 import com.x.config.XConfig
 import com.x.core.Reflect
 import com.x.core.XLog
+import com.x.diagnostics.FeatureCapability
 import com.x.diagnostics.XDiagnostics
 import com.x.feature.Feature
 import com.x.feature.FeatureContext
@@ -34,6 +35,7 @@ class PlusMenuFeature : Feature {
         val click = context.target("plus_menu_on_item_click")
         if (click == null) {
             XLog.w(TAG, "加号菜单点击入口未命中，功能不可用")
+            FeatureCapability.runtimeFailure(spec.id, "加号菜单点击入口未命中", required = true)
             return
         }
         val diagnostics = context.diagnostics
@@ -66,7 +68,13 @@ class PlusMenuFeature : Feature {
                 },
                 "x.plus_menu.click"
         )
-        XLog.i(TAG, if (handle != null) "加号菜单入口已接管" else "加号菜单钩子安装失败")
+        if (handle != null) {
+            FeatureCapability.clearRuntime(spec.id, "加号菜单")
+            XLog.d(TAG, "加号菜单入口已接管")
+        } else {
+            FeatureCapability.runtimeFailure(spec.id, "加号菜单钩子安装失败", required = true)
+            XLog.i(TAG, "加号菜单钩子安装失败")
+        }
     }
 }
 

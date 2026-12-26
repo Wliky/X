@@ -9,6 +9,7 @@ import com.x.ai.AiRuntime
 import com.x.config.XSettings
 import com.x.core.Reflect
 import com.x.core.XLog
+import com.x.diagnostics.FeatureCapability
 import com.x.diagnostics.XDiagnostics
 import com.x.feature.Feature
 import com.x.feature.FeatureContext
@@ -111,7 +112,12 @@ internal class GroupActivityFeature : Feature {
         inserter = context.target("system_notice_insert")
                 ?.takeIf(SystemNoticeSignature::matches)
                 ?.let(::SystemNoticeInserter)
-        if (inserter == null) XLog.w(TAG, "系统提示入口未解析，本机提示回退本地构造写入")
+        if (inserter == null) {
+            XLog.w(TAG, "系统提示入口未解析，本机提示回退本地构造写入")
+            FeatureCapability.runtimeFailure(spec.id, "系统提示入口未解析")
+        } else {
+            FeatureCapability.clearRuntime(spec.id, "系统提示入口")
+        }
         val memberWrite = requireNotNull(context.target("chatroom_memberlist_write")) { "群成员列表写入目标未解析" }
         val roomdataWrite = requireNotNull(context.target("chatroom_roomdata_write")) { "群成员资料写入目标未解析" }
         val memberField = requireNotNull(Reflect.field(memberWrite.declaringClass, "field_memberlist")) { "群成员字段未找到" }
@@ -172,13 +178,17 @@ internal class GroupActivityFeature : Feature {
         if (context.has("chat_bind")) {
             runCatching { ChatMenuHost.install(context) }.onFailure {
                 XLog.w(TAG, "聊天页绑定不可用")
-            }
+                FeatureCapability.runtimeFailure(spec.id, "聊天页绑定不可用")
+            }.onSuccess { FeatureCapability.clearRuntime(spec.id, "聊天页绑定") }
         }
         context.appContext?.let { app ->
             AiRuntime.bind(context)
             if (context.has("ai_text_scene") && context.has("net_scene_queue")) {
                 runCatching { AiTextSender.install(context) }
-                        .onFailure { XLog.w(TAG, "群聊文字发送接口不可用") }
+                        .onFailure {
+                            XLog.w(TAG, "群聊文字发送接口不可用")
+                            FeatureCapability.runtimeFailure(spec.id, "群聊文字发送接口不可用")
+                        }.onSuccess { FeatureCapability.clearRuntime(spec.id, "群聊文字发送") }
             }
             context.hooks.onRollback(SelfAccount.observe(app) { onAppearanceChanged(spec.id) })
         }
@@ -187,7 +197,9 @@ internal class GroupActivityFeature : Feature {
             GroupCardSender(context.loader)
         }.onFailure {
             XLog.w(TAG, "群成员动态卡片发送接口初始化失败：${XLog.errorType(it)}")
+            FeatureCapability.runtimeFailure(spec.id, "群成员动态卡片发送接口初始化失败")
         }.getOrNull()
+        if (cardSender != null) FeatureCapability.clearRuntime(spec.id, "群成员动态卡片")
         onConfigChanged(spec.id, context.config.getBoolean(spec.configKey, false))
     }
 

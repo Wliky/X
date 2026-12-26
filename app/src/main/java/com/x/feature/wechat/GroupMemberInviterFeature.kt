@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import com.x.core.XLog
+import com.x.diagnostics.FeatureCapability
 import com.x.diagnostics.XDiagnostics
 import com.x.feature.Feature
 import com.x.feature.FeatureContext
@@ -92,6 +93,7 @@ class GroupMemberInviterFeature : Feature {
                 }
                 if (!counted) {
                     ProfileRows.clearIssue(context.diagnostics, spec.id)
+                    FeatureCapability.clearRuntime(spec.id, "邀请人读取")
                     XDiagnostics.hit(context.diagnostics, spec.id)
                     counted = true
                 }
@@ -103,12 +105,19 @@ class GroupMemberInviterFeature : Feature {
             worker.launch {
                 val result = runCatching { api.groupMemberInviter(owner, room, member) }.getOrElse {
                     XLog.w(TAG, "邀请人读取失败：${XLog.errorType(it)}")
+                    FeatureCapability.runtimeFailure(spec.id, "邀请人读取失败")
                     GroupMemberInviter.Inviter(label = "暂时无法读取")
                 }
                 main.post {
                     value = result.label
                     page.get()?.let { if (result.username.isNotEmpty()) inviters[it] = result.username }
-                    runCatching { render() }.onFailure { XLog.w(TAG, "邀请人显示失败：${XLog.errorType(it)}") }
+                    runCatching { render() }.onFailure {
+                        XLog.w(TAG, "邀请人显示失败：${XLog.errorType(it)}")
+                        FeatureCapability.runtimeFailure(spec.id, "邀请人显示失败")
+                    }.onSuccess {
+                        FeatureCapability.clearRuntime(spec.id, "邀请人显示失败")
+                        FeatureCapability.clearRuntime(spec.id, "邀请人读取失败")
+                    }
                 }
             }
         }

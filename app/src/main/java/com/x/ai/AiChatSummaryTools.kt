@@ -4,9 +4,6 @@ import com.x.core.XLog
 import kotlinx.serialization.json.*
 import java.util.concurrent.CancellationException
 
-/** 自动回复调用聊天总结后的文字与统计，用于生成内置总结图片。 */
-internal data class AiChatSummaryResult(val text: String, val stats: AiSummaryStats? = null)
-
 /** 自动回复可调用的当前会话聊天总结。 */
 internal object AiChatSummaryTools {
     const val TOOL_NAME = "summarize_chat"
@@ -24,8 +21,8 @@ internal object AiChatSummaryTools {
 
     fun register(registry: AiToolRegistry, call: AiCall, verify: () -> Unit = {},
                  now: () -> Long = System::currentTimeMillis,
-                 summarize: (AiTimeRange) -> AiChatSummaryResult,
-                 emitImage: ((AiTimeRange, AiChatSummaryResult) -> Unit)? = null) {
+                 summarize: (AiTimeRange) -> AiSummaryResult,
+                 emitImage: ((AiTimeRange, AiSummaryResult) -> Unit)? = null) {
         val schema = AiToolRegistry.objectSchema(mapOf(
                 "range" to buildJsonObject {
                     put("type", "string")
@@ -63,7 +60,7 @@ internal object AiChatSummaryTools {
                         throw error
                     } catch (error: Exception) {
                         verify()
-                        XLog.w("X/AI", "聊天总结图片生成失败，改用文字总结 error=${XLog.errorType(error)}")
+                        XLog.w("X/AI", "聊天总结图片生成失败，改用文字总结：error=${XLog.errorType(error)}")
                         result.text
                     }
                 }

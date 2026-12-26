@@ -6,6 +6,7 @@ import android.content.SharedPreferences
 import com.x.config.ConfigSource
 import com.x.config.XConfig
 import com.x.core.XLog
+import com.x.diagnostics.FeatureCapability
 import com.x.diagnostics.XDiagnostics
 import com.x.feature.Feature
 import com.x.feature.FeatureContext
@@ -36,17 +37,17 @@ class GroupMemberHistoryFeature : Feature {
     override fun install(context: FeatureContext) {
         config = context.config
         diagnostics = context.diagnostics
-        val initView = requireNotNull(context.target("profile_contact_init")) {
-            "联系人资料页初始化目标未解析"
+        val initView = context.target("profile_contact_init")
+        val click = context.target("profile_contact_click")
+        val preferenceClass = click?.parameterTypes?.getOrNull(1)
+        val page = context.targetClass("group_member_record_page")
+        if (initView == null || click == null || preferenceClass == null || page == null) {
+            XLog.w(TAG, "群成员历史入口未命中，功能不可用")
+            FeatureCapability.runtimeFailure(spec.id, "群成员历史入口未命中", required = true)
+            return
         }
-        val click = requireNotNull(context.target("profile_contact_click")) {
-            "联系人资料页点击目标未解析"
-        }
-        val preferenceClass = click.parameterTypes.getOrNull(1)
-                ?: throw IllegalStateException("资料页点击目标缺少 Preference 参数")
-        recordPage = requireNotNull(context.targetClass("group_member_record_page")) {
-            "群成员聊天记录页目标未解析"
-        }
+        recordPage = page
+        FeatureCapability.clearRuntime(spec.id, "群成员历史入口")
         context.hooks.hook(
                 initView,
                 XposedInterface.Hooker { chain ->
@@ -56,6 +57,7 @@ class GroupMemberHistoryFeature : Feature {
                             (chain.getThisObject() as? Activity)?.let { inject(it, preferenceClass) }
                         } catch (t: Throwable) {
                             XLog.w(TAG, "群成员历史入口插入失败：${t.message}")
+                            FeatureCapability.runtimeFailure(spec.id, "群成员历史入口插入失败")
                         }
                     }
                     result
@@ -75,7 +77,7 @@ class GroupMemberHistoryFeature : Feature {
                 },
                 "x.group_member_history.click"
         )
-        XLog.i(TAG, "群成员发言历史已接管")
+        XLog.d(TAG, "群成员发言历史已接管")
     }
 
     private fun enabled(): Boolean {
@@ -149,6 +151,6 @@ class GroupMemberHistoryFeature : Feature {
             return
         }
         XDiagnostics.hit(diagnostics, spec.id)
-        XLog.i(TAG, "打开群成员聊天记录：群 $room 成员 $member")
+        XLog.i(TAG, "打开群成员聊天记录：群=$room 成员=$member")
     }
 }

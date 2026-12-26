@@ -8,6 +8,7 @@ import android.media.MediaMetadataRetriever
 import com.x.adapt.wechat.WeChatSymbols
 import com.x.core.Reflect
 import com.x.core.XLog
+import com.x.diagnostics.FeatureCapability
 import com.x.feature.Feature
 import com.x.feature.FeatureContext
 import com.x.feature.FeatureRuntime
@@ -16,7 +17,6 @@ import com.x.ui.SettingsOverlay
 import io.github.libxposed.api.XposedInterface
 import java.io.File
 import java.io.FileOutputStream
-import java.lang.reflect.Constructor
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 
@@ -40,17 +40,14 @@ class ScheduledSendFeature : Feature {
         if (app == null) {
             context.markPureRegistration()
             XLog.w(TAG, "缺少宿主上下文，定时发送未就绪")
+            FeatureCapability.runtimeFailure(spec.id, "缺少宿主上下文", required = true)
             return
         }
-        val textScene = requireNotNull(context.targetClass("ai_text_scene")) { "文本发送场景未解析" }
-        val textCtor = textScene.getDeclaredConstructor(
-                String::class.java, String::class.java, Integer.TYPE, Integer.TYPE,
-                java.lang.Long.TYPE, String::class.java
-        ).apply { isAccessible = true }
+        requireNotNull(context.targetClass("ai_text_scene")) { "文本发送场景未解析" }
         val image = requireNotNull(context.target("scheduled_send_image")) { "图片发送接口未解析" }
         val video = requireNotNull(context.target("scheduled_send_video")) { "视频发送接口未解析" }
         val file = requireNotNull(context.target("scheduled_send_file")) { "文件发送接口未解析" }
-        val host = WeChatScheduledSendHost(context, app, textCtor, image, video, file)
+        val host = WeChatScheduledSendHost(context, app, image, video, file)
         val notifier = ScheduledSendNotifier(app, ScheduledSendNotifier.contentIntent(app))
         val runtime = ScheduledSendRuntime(
                 appContext = app,
@@ -62,7 +59,10 @@ class ScheduledSendFeature : Feature {
         )
         runtimeRef = runtime
         val releases = ArrayList<() -> Unit>()
-        WeChatNetQueue.install(context)
+        val queueReady = WeChatNetQueue.install(context)
+        if (!queueReady) FeatureCapability.runtimeFailure(spec.id, "定时发送队列未就绪")
+        else FeatureCapability.clearRuntime(spec.id, "定时发送队列")
+        runCatching { WeChatTextChannel.install(context) }.onFailure { WeChatTextChannel.logInstallFailure(it) }
         releases += SelfAccount.observe(app) { runtime.onHostEvent() }
         releases += WeChatNetQueue.observe { runtime.onHostEvent() }
         installLauncherHooks(context, runtime)
@@ -72,7 +72,8 @@ class ScheduledSendFeature : Feature {
             runtime.close()
         }
         runtime.start()
-        XLog.i(TAG, "定时发送已接管")
+        FeatureCapability.clearRuntime(spec.id, "定时发送失败")
+        XLog.d(TAG, "定时发送已接管")
     }
 
     override fun onConfigChanged(featureId: String, enabled: Boolean) {
@@ -143,13 +144,12 @@ class ScheduledSendFeature : Feature {
 private class WeChatScheduledSendHost(
         private val context: FeatureContext,
         private val app: Context,
-        private val textConstructor: Constructor<*>,
         private val imageMethod: Method,
         private val videoMethod: Method,
         private val fileMethod: Method
 ) : ScheduledSendHost {
 
-    override fun ready(): Boolean = WeChatNetQueue.ready()
+    override fun ready(): Boolean = WeChatTextChannel.ready()
 
     override fun send(
             talker: String,
@@ -174,17 +174,19 @@ private class WeChatScheduledSendHost(
                 val prefix = if (total == 0) "" else "已发送 $total 项，"
                 val reason = error.message ?: "未知原因"
                 val ext = segment.name.substringAfterLast('.', "").lowercase().take(16)
-                XLog.w(TAG, "会话 $talker ${segment.kind.label}发送失败 ext=$ext：$reason")
+                XLog.w(TAG, "发送失败：会话=$talker 类型=${segment.kind.label} ext=$ext 原因=$reason")
+                FeatureCapability.runtimeFailure(WeChatFeatures.SCHEDULED_SEND.id, "定时发送失败")
                 return@onHost Result.failure(IllegalStateException(prefix + segment.kind.label + "发送失败：" + reason))
             }
         }
+        FeatureCapability.clearRuntime(WeChatFeatures.SCHEDULED_SEND.id, "定时发送失败")
         Result.success(if (done.isEmpty()) "已发送" else "已发送 ${done.size} 项")
     }
 
     private fun sendText(talker: String, text: String): Result<String> {
-        if (!WeChatNetQueue.ready()) return failure("文本发送队列尚未就绪")
+        if (!WeChatTextChannel.ready()) return failure("文本发送队列尚未就绪")
         val sent = try {
-            WeChatNetQueue.send(textConstructor.newInstance(talker, text, 1, 0, 0L, null))
+            WeChatTextChannel.send(talker, text)
         } catch (t: Throwable) {
             return failure(human(t))
         }
@@ -201,7 +203,7 @@ private class WeChatScheduledSendHost(
         val args = Array<Any?>(params.size) { index ->
             imageArg(params[index], index, talker, file.absolutePath)
         }
-        XLog.i(TAG, "发送图片 ext=${file.extension.lowercase().take(16)}")
+        XLog.i(TAG, "发送图片：ext=${file.extension.lowercase().take(16)}")
         return invokeVoid(method, target, args, "图片")
     }
 
@@ -306,7 +308,7 @@ private class WeChatScheduledSendHost(
         }
         val code = (result as? Number)?.toInt() ?: -1
         if (code != 0) {
-            XLog.w(TAG, "文件发送返回 code=$code")
+            XLog.w(TAG, "文件发送返回：code=$code")
             return failure("微信文件发送失败 code=$code")
         }
         return Result.success("文件")

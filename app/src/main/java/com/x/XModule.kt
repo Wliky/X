@@ -94,6 +94,7 @@ class XModule : XposedModule() {
 
     /** 模块加载回调。 */
     override fun onModuleLoaded(param: ModuleLoadedParam) {
+        XLog.setProcessName(param.processName)
         installLog()
         if (apiVersion < XposedInterface.API_102) {
             XLog.e(TAG, "需要 libxposed API 102，当前为 $apiVersion")
@@ -101,15 +102,33 @@ class XModule : XposedModule() {
         }
         processName = param.processName
         installCrashTrace()
-        XLog.i(TAG, "模块已加载：接口版本 $apiVersion 框架：$frameworkName $frameworkVersion 进程：$processName")
+    }
+
+    /** 在第一批启动日志前读取宿主配置中的记录等级。 */
+    private fun applyEarlyLogLevel(dataDir: String) {
+        val values = try {
+            com.x.config.HostConfigFile.read(
+                    File(dataDir, "shared_prefs/${XConfig.PREFS_NAME}.xml")
+            )
+        } catch (_: Throwable) {
+            null
+        } ?: return
+        val level = XLog.Level.fromId(values[XSettings.KEY_LOG_LEVEL] as? String)
+        XLog.setVerbose(level.minPriority <= android.util.Log.DEBUG)
+        XLog.setLevel(level)
     }
 
     /** 宿主进程加载回调。 */
     override fun onPackageLoaded(param: PackageLoadedParam) {
         if (apiVersion < XposedInterface.API_102) return
+        applyEarlyLogLevel(param.applicationInfo.dataDir)
         val packageName = param.packageName
         val profile = HostRegistry.find(packageName) ?: return
         val actualProcess = resolveProcessName(packageName, param.applicationInfo)
+        XLog.i(
+                TAG,
+                "模块已加载：接口版本 $apiVersion 框架：$frameworkName $frameworkVersion 进程：${processName.ifEmpty { actualProcess }}"
+        )
         if (!profile.acceptsProcess(packageName, actualProcess)) {
             XLog.i(TAG, "跳过未声明的进程：$actualProcess (${profile.id})")
             return
@@ -223,6 +242,9 @@ class XModule : XposedModule() {
         try {
             val loader = application.classLoader
             XDataStore.init(application)
+            val processName = resolveProcessName(application.packageName, application.applicationInfo)
+            XLog.setProcessName(processName)
+            XLog.installHistory(com.x.data.ModuleLogStore)
 
             val hostPrefs = try {
                 application.getSharedPreferences(XSettings.FILE_NAME, Context.MODE_PRIVATE)
@@ -236,8 +258,8 @@ class XModule : XposedModule() {
                 XLog.w(TAG, "诊断配置不可用：${t.message}")
                 null
             }
-            val mainProcess = isMainProcess(application)
-            val processName = resolveProcessName(application.packageName, application.applicationInfo)
+            com.x.diagnostics.FeatureCapability.bind(diagnosticsPrefs)
+            val mainProcess = processName == application.packageName
             // 记录当前进程的配置项数量。
             val snapshot = hostPrefs?.all.orEmpty()
             XLog.d(
@@ -260,8 +282,7 @@ class XModule : XposedModule() {
             val level = XLog.Level.fromId(
                     config.getString(XSettings.KEY_LOG_LEVEL, XSettings.DEFAULT_LOG_LEVEL)
             )
-            val verbose = config.getBoolean(XConfig.KEY_VERBOSE_LOG, XConfig.DEFAULT_VERBOSE_LOG) ||
-                    level.minPriority <= android.util.Log.DEBUG
+            val verbose = level.minPriority <= android.util.Log.DEBUG
             XLog.setVerbose(verbose)
             XLog.setLevel(level)
             val enabled = config.getBoolean(XConfig.KEY_ENABLED, XConfig.DEFAULT_ENABLED)
@@ -340,7 +361,7 @@ class XModule : XposedModule() {
                 !enabled -> "总开关关闭，仅复用入口缓存"
                 gate == DexReadyGate.Result.TIMEOUT ->
                     "子进程等待主进程缓存超时 ${CACHE_WAIT_MS + CACHE_EXTENDED_WAIT_MS}ms"
-                !mainProcess -> "子进程仅复用主进程缓存"
+                !mainProcess -> CHILD_CACHE_VETO
                 else -> null
             }
             // 主进程解析整表并负责标记缓存就绪；子进程只解析本进程会安装的功能用到的目标。
@@ -350,7 +371,11 @@ class XModule : XposedModule() {
                 else -> FeatureRegistry.scopedTargets(profile.id, processKinds)
             }
             if (scanVeto != null) {
-                XLog.w(TAG, "降级：$scanVeto，本轮只读已有缓存")
+                if (scanVeto == CHILD_CACHE_VETO) {
+                    XLog.i(TAG, "子进程复用主进程缓存，本轮只读已有缓存")
+                } else {
+                    XLog.w(TAG, "降级：$scanVeto，本轮只读已有缓存")
+                }
             }
             val watchParse = enabled && mainProcess && profile.usesDexEngine
             if (watchParse) {
@@ -388,7 +413,7 @@ class XModule : XposedModule() {
                     "闭环验证: enabled=$enabled config=${config.origin} " +
                             "rules=${ruleSet.origin}@${ruleSet.rulesVersion}(${ruleSet.rules.size}) " +
                             "host=${version.displayName()} 加载器 ${loader.javaClass.name} " +
-                            "moduleApk=${File(moduleApk).name} patch=${patchState.label()} " +
+                            "moduleApk=${moduleApk?.let { File(it).name } ?: "none"} patch=${patchState.label()} " +
                             "dexkit=${DexKitLibrary.source()} scope=$scope"
             )
             XLog.i(
@@ -649,7 +674,7 @@ class XModule : XposedModule() {
             val again = try {
                 AdaptationResolver.resolve(
                         application, profile, ruleSet, version, moduleApk, scope, true, cachePool,
-                        scanVeto = "子进程仅复用主进程缓存", targetIds = targetIds
+                        scanVeto = CHILD_CACHE_VETO, targetIds = targetIds
                 )
             } catch (t: Throwable) {
                 XLog.w(TAG, "补装解析失败：${t.message ?: t.javaClass.simpleName}")
@@ -728,6 +753,9 @@ class XModule : XposedModule() {
 
     private companion object {
         const val TAG = "X"
+
+        /** 子进程仅复用主进程缓存时的降级说明。 */
+        const val CHILD_CACHE_VETO = "子进程仅复用主进程缓存"
 
         /** 等补丁 dex 并入 ClassLoader 的上限。 */
         const val PATCH_WAIT_MS = 1_500L

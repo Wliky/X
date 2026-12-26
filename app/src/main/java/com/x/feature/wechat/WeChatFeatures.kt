@@ -194,7 +194,7 @@ object WeChatFeatures {
     val EDIT_MESSAGE = FeatureSpec(
             id = "edit_message",
             label = "修改消息时间",
-            summary = "长按改文字、引用、转账信息，可还原",
+            summary = "长按改消息，可还原",
             defaultEnabled = false,
             requiredTargets = listOf("chat_bind", "message_menu_create", "message_menu_click",
                     "message_identity", "message_change_notify"),
@@ -356,7 +356,8 @@ object WeChatFeatures {
             summary = "在本机动态添加虚构点赞",
             defaultEnabled = false,
             requiredTargets = listOf("sns_menu_create", "sns_delete"),
-            optionalTargets = listOf("message_identity", "ai_contact_exclusions", "ai_contact_invisible", "display_name"),
+            optionalTargets = listOf("message_identity", "ai_contact_exclusions", "ai_contact_invisible",
+                    "display_name", "sns_like_tuple"),
             hostId = HOST_ID,
             group = "MOMENTS",
             configKey = "feature_fake_sns_like_enabled"
@@ -369,17 +370,33 @@ object WeChatFeatures {
             summary = "在本机动态添加虚构评论",
             defaultEnabled = false,
             requiredTargets = listOf("sns_menu_create", "sns_delete"),
-            optionalTargets = listOf("message_identity", "ai_contact_exclusions", "ai_contact_invisible", "display_name"),
+            optionalTargets = listOf("message_identity", "ai_contact_exclusions", "ai_contact_invisible",
+                    "display_name", "sns_like_tuple"),
             hostId = HOST_ID,
             group = "MOMENTS",
             configKey = "feature_fake_sns_comment_enabled"
+    )
+
+    /** 安全消息。 */
+    val SEC_MSG = FeatureSpec(
+            id = "sec_msg",
+            label = "安全消息",
+            summary = "发送文本带标记或屏蔽本机效果",
+            defaultEnabled = XConfig.DEFAULT_SEC_MSG,
+            requiredTargets = listOf(
+                    "ai_message_insert", "message_identity", "sec_msg_merge", "sec_msg_raw_sfn"
+            ),
+            optionalTargets = listOf("sec_msg_full_check"),
+            hostId = HOST_ID,
+            group = "CHAT",
+            configKey = XConfig.KEY_SEC_MSG
     )
 
     /** 转发朋友圈。 */
     val FAKE_SNS_FORWARD = FeatureSpec(
             id = "fake_sns_forward",
             label = "转发朋友圈",
-            summary = "长按动态预填编辑页或转发到聊天",
+            summary = "长按动态转发到聊天或朋友圈",
             defaultEnabled = false,
             requiredTargets = listOf("sns_menu_create", "sns_delete"),
             optionalTargets = listOf(
@@ -387,7 +404,9 @@ object WeChatFeatures {
                     "sns_image_download", "sns_video_download", "sns_video_cdn_media_id",
                     "sns_video_full_path", "sns_video_finished_path", "sns_video_path",
                     "sns_video_thumb_path", "sns_media_file_path",
-                    "sns_big_name", "sns_string_id", "sns_forward_done"
+                    "sns_big_name", "sns_thumb_name", "sns_string_id", "sns_forward_done",
+                    "sns_like_tuple",
+                    "sns_music_share_xml", "sns_appmsg_xml_serialize", "sns_finder_card_xml", "sns_finder_feed_xml"
             ),
             hostId = HOST_ID,
             group = "MOMENTS",
@@ -560,9 +579,11 @@ object WeChatFeatures {
     )
 
     val API_MESSAGE = FeatureSpec(
-            id = "api_message", label = "接口调用", summary = "在聊天加号里调用自定义接口",
+            id = "api_message", label = "接口调用", summary = "自定义接口，支持关键词触发",
             defaultEnabled = false, hostId = HOST_ID, group = "CHAT", configKey = "feature_api_message_enabled",
-            optionalTargets = listOf("voice_info_remove", "voice_send_fail")
+            optionalTargets = listOf("voice_info_remove", "voice_send_fail", "ai_message_insert", "message_identity",
+                    "ai_message_mentions", "ai_text_scene", "net_scene_queue", "ai_chat_plus_bind", "ai_chat_talker",
+                    "display_name")
     )
 
     /** 微信运动步数。 */
@@ -582,7 +603,7 @@ object WeChatFeatures {
     val FRIEND_CHECK = FeatureSpec(
             id = "friend_check",
             label = "好友删除检测",
-            summary = "检测单向好友，可自动打标签或删除",
+            summary = "检测单向好友，可打标或删除",
             defaultEnabled = XConfig.DEFAULT_FRIEND_CHECK,
             requiredTargets = listOf(
                     "remittance_scene", "remittance_callback", "contact_delete",
@@ -623,6 +644,7 @@ object WeChatFeatures {
             MINI_PROGRAM_EMBEDDED_ADS, ARTICLE_ADS, OFFICIAL_FEED_ADS,
             MOMENTS_BOTTOM_DETAIL,
             SNS_ANTI_RECALL,
+            SEC_MSG,
             FAKE_SNS_LIKE, FAKE_SNS_COMMENT, FAKE_SNS_FORWARD,
             TABLET_MODE, EXT_LOGIN, FAKE_LOCATION, GAME_EMOJI,
             WECHAT_STEP,

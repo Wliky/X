@@ -60,12 +60,14 @@ import top.yukonga.miuix.kmp.icon.symbol.Profile
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.icon.symbol.RemoveContact
 import top.yukonga.miuix.kmp.icon.symbol.Replace
+import top.yukonga.miuix.kmp.icon.symbol.Save
 import top.yukonga.miuix.kmp.icon.symbol.Scan
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.icon.symbol.Security2
 import top.yukonga.miuix.kmp.icon.symbol.SecurityStatus
 import top.yukonga.miuix.kmp.icon.symbol.Send
 import top.yukonga.miuix.kmp.icon.symbol.Settings
+import top.yukonga.miuix.kmp.icon.symbol.Share
 import top.yukonga.miuix.kmp.icon.symbol.SharedMembers
 import top.yukonga.miuix.kmp.icon.symbol.Show
 import top.yukonga.miuix.kmp.icon.symbol.Sleep
@@ -128,10 +130,12 @@ internal object XIcons {
     val Profile by lazy { MiuixIcons.Symbol.Profile.toImageVector() }
     val Refresh by lazy { MiuixIcons.Symbol.Refresh.toImageVector() }
     val RemoveContact by lazy { MiuixIcons.Symbol.RemoveContact.toImageVector() }
+    val Save by lazy { MiuixIcons.Symbol.Save.toImageVector() }
     val Scan by lazy { MiuixIcons.Symbol.Scan.toImageVector() }
     val Search by lazy { MiuixIcons.Symbol.Search.toImageVector() }
     val Send by lazy { MiuixIcons.Symbol.Send.toImageVector() }
     val Settings by lazy { MiuixIcons.Symbol.Settings.toImageVector() }
+    val Share by lazy { MiuixIcons.Symbol.Share.toImageVector() }
     val Shield by lazy { MiuixIcons.Symbol.Security2.toImageVector() }
     val Show by lazy { MiuixIcons.Symbol.Show.toImageVector() }
     val Smartphone by lazy { MiuixIcons.Symbol.MyDevice.toImageVector() }

@@ -94,6 +94,7 @@ private const val FEATURE_PREFIX = "feature:"
 
 internal const val ROUTE_THEME = "theme"
 internal const val ROUTE_DATA = "data"
+internal const val ROUTE_LOGS = "logs"
 internal const val ROUTE_COMPATIBILITY = "compatibility"
 internal const val ROUTE_OPEN_SOURCE = "open_source"
 internal const val ROUTE_CHANGELOG = "changelog"
@@ -259,8 +260,6 @@ internal fun XApp(
                             onThemeChange = onThemeChange,
                             features = features,
                             onToggleFeature = onToggleFeature,
-                            logLevel = logLevel,
-                            onLogLevelChange = onLogLevelChange,
                             pendingRestart = pendingRestart,
                             onOpenRestart = onOpenRestart,
                             onOpenDetail = ::openDetail
@@ -276,48 +275,60 @@ internal fun XApp(
             ) { destination ->
                 val detailScrollBehavior = MiuixScrollBehavior()
                 XPageBlurScope {
-                    Scaffold(
-                            modifier = Modifier.fillMaxSize(),
-                            topBar = {
-                                XDestinationTopBar(
-                                        route = destination.route,
-                                        features = features,
-                                        scrollBehavior = detailScrollBehavior,
-                                        onBack = { navController.pop() }
-                                )
-                            }
-                    ) { detailPadding ->
-                        XDestinationContent(
-                                route = destination.route,
-                                topInset = detailPadding.calculateTopPadding(),
-                                contentBottomPadding = detailPadding.calculateBottomPadding(),
-                                overview = overview,
-                                pendingRestart = pendingRestart,
-                                onOpenFeature = { id -> openDetail(FEATURE_PREFIX + id) },
-                                onOpenAvailability = { openDetail(ROUTE_AVAILABILITY) },
-                                onOpenRestart = onOpenRestart,
-                                onOpenData = { openDetail(ROUTE_DATA) },
-                                onOpenAiService = { id -> openDetail(ROUTE_AI_SERVICE + "/" + (id ?: AI_SERVICE_NEW)) },
-                                onOpenApiService = { id -> openDetail(ROUTE_API_SERVICE + "/" + (id ?: AI_SERVICE_NEW)) },
+                    if (destination.route == ROUTE_LOGS) {
+                        ModuleLogsDestination(
+                                appVersion = appVersion,
+                                deviceModel = deviceModel,
                                 hostVersion = hostVersion,
-                                hostAdapter = hostAdapter,
-                                diagnostics = diagnostics,
-                                adaptationDiagnostic = adaptationDiagnostic,
-                                features = features,
-                                chat = chat,
-                                moments = moments,
-                                tools = tools,
-                                data = data,
-                                dataActions = dataActions,
-                                onToggleFeature = onToggleFeature,
-                                onUpdateText = onUpdateTextSetting,
-                                onUpdateFlag = onUpdateFlagSetting,
-                                onPickLocation = onPickLocation,
-                                navPrefs = navPrefs,
-                                onNavPrefsChange = onNavPrefsChange,
-                                onBack = { navController.pop() },
-                                scrollBehavior = detailScrollBehavior
+                                hostId = data.hostId,
+                                logLevel = logLevel,
+                                onLogLevelChange = onLogLevelChange,
+                                onBack = { navController.pop() }
                         )
+                    } else {
+                        Scaffold(
+                                modifier = Modifier.fillMaxSize(),
+                                topBar = {
+                                    XDestinationTopBar(
+                                            route = destination.route,
+                                            features = features,
+                                            scrollBehavior = detailScrollBehavior,
+                                            onBack = { navController.pop() }
+                                    )
+                                }
+                        ) { detailPadding ->
+                            XDestinationContent(
+                                    route = destination.route,
+                                    topInset = detailPadding.calculateTopPadding(),
+                                    contentBottomPadding = detailPadding.calculateBottomPadding(),
+                                    overview = overview,
+                                    pendingRestart = pendingRestart,
+                                    onOpenFeature = { id -> openDetail(FEATURE_PREFIX + id) },
+                                    onOpenAvailability = { openDetail(ROUTE_AVAILABILITY) },
+                                    onOpenRestart = onOpenRestart,
+                                    onOpenData = { openDetail(ROUTE_DATA) },
+                                    onOpenAiService = { id -> openDetail(ROUTE_AI_SERVICE + "/" + (id ?: AI_SERVICE_NEW)) },
+                                    onOpenApiService = { id -> openDetail(ROUTE_API_SERVICE + "/" + (id ?: AI_SERVICE_NEW)) },
+                                    hostVersion = hostVersion,
+                                    hostAdapter = hostAdapter,
+                                    diagnostics = diagnostics,
+                                    adaptationDiagnostic = adaptationDiagnostic,
+                                    features = features,
+                                    chat = chat,
+                                    moments = moments,
+                                    tools = tools,
+                                    data = data,
+                                    dataActions = dataActions,
+                                    onToggleFeature = onToggleFeature,
+                                    onUpdateText = onUpdateTextSetting,
+                                    onUpdateFlag = onUpdateFlagSetting,
+                                    onPickLocation = onPickLocation,
+                                    navPrefs = navPrefs,
+                                    onNavPrefsChange = onNavPrefsChange,
+                                    onBack = { navController.pop() },
+                                    scrollBehavior = detailScrollBehavior
+                            )
+                        }
                     }
                 }
             }
@@ -350,8 +361,6 @@ private fun MainTabs(
         onThemeChange: (ThemeMode) -> Unit,
         features: List<FeatureUi>,
         onToggleFeature: (String, Boolean) -> Unit,
-        logLevel: XLog.Level,
-        onLogLevelChange: (XLog.Level) -> Unit,
         pendingRestart: PendingRestart,
         onOpenRestart: () -> Unit,
         onOpenDetail: (String) -> Unit
@@ -436,8 +445,6 @@ private fun MainTabs(
                             onThemeChange = onThemeChange,
                             data = data,
                             dataActions = dataActions,
-                            logLevel = logLevel,
-                            onLogLevelChange = onLogLevelChange,
                             scrollBehavior = settingsScrollBehavior,
                             topInset = pagePadding.calculateTopPadding(),
                             contentBottomPadding = contentBottomPadding,
@@ -913,6 +920,16 @@ private fun FeatureDetailContent(
                 onBack = onBack
         )
 
+        FeatureKind.SEC_MSG -> SecMsgDetailScreen(
+                chat = chat,
+                feature = feature,
+                onToggleFeature = onToggleFeature,
+                onUpdateFlag = onUpdateFlag,
+                scrollBehavior = scrollBehavior,
+                topInset = topInset,
+                contentBottomPadding = contentBottomPadding
+        )
+
         FeatureKind.WECHAT_STEP -> WeChatStepDetailScreen(
                 tools = tools,
                 feature = feature,
@@ -961,8 +978,8 @@ private fun FeatureDetailContent(
 
 private fun isSettingsRoute(route: String): Boolean =
         route.startsWith(ROUTE_AI_SERVICE) || route.startsWith(ROUTE_API_SERVICE) || when (route) {
-            ROUTE_THEME, ROUTE_DATA, ROUTE_COMPATIBILITY, ROUTE_OPEN_SOURCE, ROUTE_CHANGELOG, ROUTE_AI,
-            ROUTE_AVAILABILITY, ROUTE_API -> true
+            ROUTE_THEME, ROUTE_DATA, ROUTE_LOGS, ROUTE_COMPATIBILITY, ROUTE_OPEN_SOURCE, ROUTE_CHANGELOG,
+            ROUTE_AI, ROUTE_AVAILABILITY, ROUTE_API -> true
             else -> false
         }
 

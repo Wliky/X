@@ -31,6 +31,19 @@ class ConfigDocumentTest {
         }
     }
 
+    @Test fun `安全消息子开关随微信备份`() {
+        val keys = listOf(XSettings.KEY_SEC_MSG_SEND, XSettings.KEY_SEC_MSG_ANTI)
+        for (enabled in listOf(true, false)) {
+            val settings = keys.associateWith { enabled }
+            assertEquals(settings, ConfigDocument.decode(ConfigDocument.encode(settings, "wechat"), "wechat"))
+            assertTrue(ConfigDocument.decode(ConfigDocument.encode(settings, "qq"), "qq").isEmpty())
+        }
+        for (key in keys) {
+            rejected(input("""{"$key":"true"}"""))
+            rejected(input("""{"$key":true}""", "qq"), "qq")
+        }
+    }
+
     @Test fun `群昵称掩码替换前缀随微信备份且限制长度`() {
         val settings = mapOf(XSettings.KEY_REAL_NAME_MASK_REPLACEMENT to "小")
         assertEquals(settings, ConfigDocument.decode(ConfigDocument.encode(settings, "wechat"), "wechat"))

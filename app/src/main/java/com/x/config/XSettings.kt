@@ -14,7 +14,6 @@ object XSettings {
     const val KEY_ANTI_REVOKE_SELF_CUSTOM_NOTICE = "anti_revoke_self_custom_notice"
     const val KEY_ANTI_REVOKE_NOTICE_TEXT = XConfig.KEY_ANTI_REVOKE_NOTICE_TEXT
     const val KEY_ANTI_REVOKE_TIME_FORMAT = XConfig.KEY_ANTI_REVOKE_TIME_FORMAT
-    const val KEY_VERBOSE_LOG = XConfig.KEY_VERBOSE_LOG
     const val KEY_MOMENTS_SOURCE_LABEL = "moments_source_label"
     const val KEY_GROUP_ACTIVITY = "group_activity_policy"
     const val KEY_MOMENTS_SOURCE_RANDOM = "moments_source_random"
@@ -50,6 +49,8 @@ object XSettings {
     const val KEY_MOMENTS_DETAIL_DELETED_MARK = "moments_detail_deleted_mark"
     const val KEY_SNS_COMMENT_ANTI_RECALL = "sns_comment_anti_recall"
     const val KEY_SNS_COMMENT_DELETED_MARK = "sns_comment_deleted_mark"
+    const val KEY_SEC_MSG_SEND = "sec_msg_send"
+    const val KEY_SEC_MSG_ANTI = "sec_msg_anti"
     const val KEY_SNS_FAKE_LIKE_COUNT = "sns_fake_like_count"
     const val KEY_FAKE_LOCATION_LAT = "fake_location_lat"
     const val KEY_FAKE_LOCATION_LNG = "fake_location_lng"
@@ -102,12 +103,14 @@ object XSettings {
     const val DEFAULT_MOMENTS_DETAIL_TEXT_FORMAT = "\${originalText} \${time} \${deleted}"
     const val DEFAULT_MOMENTS_DETAIL_TIME_FORMAT = "HH:mm:ss"
     const val DEFAULT_MOMENTS_DETAIL_DELETED_MARK = "已删除"
-    const val DEFAULT_SNS_COMMENT_ANTI_RECALL = false
+    const val DEFAULT_SNS_COMMENT_ANTI_RECALL = true
     const val DEFAULT_SNS_COMMENT_DELETED_MARK = "已删除"
     const val MAX_SNS_COMMENT_DELETED_MARK_LENGTH = 12
     const val DEFAULT_REAL_NAME_GROUP_NICKNAME = true
     const val MAX_REAL_NAME_MASK_LENGTH = 8
-    const val DEFAULT_RED_PACKET_GRAB_SELF = false
+    const val DEFAULT_SEC_MSG_ANTI = true
+    const val DEFAULT_SEC_MSG_SEND = true
+    const val DEFAULT_RED_PACKET_GRAB_SELF = true
     const val DEFAULT_FAKE_VOICE_DURATION_MS = 1000
     const val MIN_FAKE_VOICE_DURATION_MS = 1000
     const val MAX_FAKE_VOICE_DURATION_MS = 60000

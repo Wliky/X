@@ -118,6 +118,15 @@ class ContactSelectionTest {
                 setOf(team.id, "", "model", "removed"), true, friendsOnly = true))
     }
 
+    @Test fun `非联系人多选打开时把已选项排在前面`() {
+        val switches = listOf(XChoiceOverlay.Choice("a", "A"), XChoiceOverlay.Choice("b", "B"), XChoiceOverlay.Choice("c", "C"))
+        assertEquals(listOf("b", "a", "c"), selectedFirstChoices(switches, setOf("b")).map { it.id })
+        assertEquals(listOf("b", "c", "a"), selectedFirstChoices(switches, setOf("b", "c")).map { it.id })
+        assertEquals(listOf("a", "b", "c"), selectedFirstChoices(switches, emptySet()).map { it.id })
+        assertEquals(listOf("a", "b", "c"), selectedFirstChoices(switches + switches[0], setOf("a")).map { it.id })
+        assertEquals(listOf("a", "b", "c"), selectionChoices(switches, setOf("b"), true).map { it.id })
+    }
+
     @Test fun `单选与非联系人多选保持原序且不合成无关缺失选项`() {
         val selected = setOf(bob.id, family.id, "removed")
         assertEquals(choices, selectionChoices(choices, selected, false))

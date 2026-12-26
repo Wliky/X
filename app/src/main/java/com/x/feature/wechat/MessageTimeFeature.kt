@@ -65,7 +65,7 @@ class MessageTimeFeature : Feature {
             }
         }
         ChatMenuHost.install(context)
-        XLog.i(TAG, "消息时间已接管")
+        XLog.d(TAG, "消息时间已接管")
     }
 
     /** 开关切换后立即生效：关掉清标签，打开按当前配置把已渲染的行补上。 */

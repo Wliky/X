@@ -111,7 +111,7 @@ internal class AiCall(
         runCatching { recordRequest(task == AiTask.REPLY) }
                 .onFailure { XLog.w("X/AI", "请求统计保存失败：${XLog.errorType(it)}") }
         maxOutputTokens?.let { require(it > 0) }
-        if (images.isNotEmpty()) XLog.i("X/AI", "识图请求 images=${images.size} bytes=${images.sumOf { it.size }}")
+        if (images.isNotEmpty()) XLog.i("X/AI", "识图请求：images=${images.size} bytes=${images.sumOf { it.size }}")
         if (tools) {
             return if (options.format == AiFormat.RESPONSES) responsesWithTools(options, instructions, input, images, maxOutputTokens)
             else chatWithTools(options, instructions, input, images, maxOutputTokens)
@@ -156,7 +156,7 @@ internal class AiCall(
             val messages = responseMessages(root)
             val body = responsesText(messages)
             val incomplete = root["incomplete_details"]?.toString()?.take(160).orEmpty()
-            XLog.i("X/AI", "响应解析 format=RESPONSES status=$status messages=${messages.size} bodyChars=${body.length} incomplete=$incomplete")
+            XLog.i("X/AI", "响应解析：format=RESPONSES status=$status messages=${messages.size} bodyChars=${body.length} incomplete=$incomplete")
             val truncated = status == "incomplete" && incomplete.contains("max_output_tokens", ignoreCase = true) && body.isNotBlank()
             require(status == null || status == "completed" || allowTruncated && truncated) { "模型未完成生成，请缩短内容或调整模型" }
             require(allowTruncated && truncated || messages.all { (it["status"] as? JsonPrimitive)?.contentOrNull in setOf(null, "completed") }) {
@@ -173,7 +173,7 @@ internal class AiCall(
                         .mapNotNull { (it["text"] as? JsonPrimitive)?.takeIf { value -> value.isString }?.contentOrNull }.joinToString("\n")
                 else -> ""
             }.trim()
-            XLog.i("X/AI", "响应解析 format=CHAT finish=$finish bodyChars=${body.length}")
+            XLog.i("X/AI", "响应解析：format=CHAT finish=$finish bodyChars=${body.length}")
             val truncated = finish == "length" && body.isNotBlank()
             if (truncated && allowTruncated) {
                 XLog.w("X/AI", "模型输出达到上限，保留已生成的 ${body.length} 字")
@@ -208,16 +208,16 @@ internal class AiCall(
             positions.getOrPut(keys[index]) { ArrayList() }.add(index)
         }
         val unique = positions.values.map { it.first() }
-        if (unique.size < keys.size) XLog.trace("X/AI", "同轮工具去重 count=${keys.size - unique.size}")
+        if (unique.size < keys.size) XLog.trace("X/AI", "同轮工具去重：count=${keys.size - unique.size}")
         val allowed = unique.take(MAX_TOOL_CALLS_PER_ROUND)
         val overflow = unique.drop(MAX_TOOL_CALLS_PER_ROUND).toSet()
-        if (overflow.isNotEmpty()) XLog.trace("X/AI", "单轮工具超出上限 count=${unique.size} limit=$MAX_TOOL_CALLS_PER_ROUND")
+        if (overflow.isNotEmpty()) XLog.trace("X/AI", "单轮工具超出上限：count=${unique.size} limit=$MAX_TOOL_CALLS_PER_ROUND")
         val results = arrayOfNulls<String>(keys.size)
         val toolRegistry = registry()
         val outputs = if (allowed.size < 2 || allowed.any { !toolRegistry.isParallel(keys[it].name) }) allowed.map { actions[it]() }
         else {
             check()
-            XLog.trace("X/AI", "并行执行工具 count=${allowed.size}")
+            XLog.trace("X/AI", "并行执行工具：count=${allowed.size}")
             val pending = List(keys.size) { mutableListOf<() -> Unit>() }
             val jobs = allowed.map { index -> WEB_TOOL_EXECUTOR.submit<String> {
                 pendingOutputs.set(pending[index])
@@ -442,10 +442,10 @@ internal class AiCall(
                 val pseudo = AiPseudoCalls.parse(lastText)
                 if (pseudo.isEmpty()) {
                     lastText = AiPseudoCalls.strip(lastText)
-                    XLog.trace("X/AI", "响应解析 format=CHAT round=$round tools=0 bodyChars=${lastText.length}")
+                    XLog.trace("X/AI", "响应解析：format=CHAT round=$round tools=0 bodyChars=${lastText.length}")
                     return finalText(lastText)
                 }
-                XLog.trace("X/AI", "正文伪调用 round=$round count=${pseudo.size} names=${pseudo.map { it.first }}")
+                XLog.trace("X/AI", "正文伪调用：round=$round count=${pseudo.size} names=${pseudo.map { it.first }}")
                 messages += buildJsonObject {
                     put("role", "assistant")
                     put("content", AiPseudoCalls.strip(lastText))
@@ -470,7 +470,7 @@ internal class AiCall(
             }
             val assistant = requireNotNull(message) { "模型没有返回消息" }
             val names = calls.mapNotNull { (it["function"] as? JsonObject)?.text("name") }
-            XLog.trace("X/AI", "工具调用 round=$round count=${calls.size} names=$names")
+            XLog.trace("X/AI", "工具调用：round=$round count=${calls.size} names=$names")
             messages += assistant
             val parsedCalls = calls.map { item ->
                 val id = (item["id"] as? JsonPrimitive)?.contentOrNull.orEmpty()
@@ -555,11 +555,11 @@ internal class AiCall(
                 val pseudo = AiPseudoCalls.parse(lastText)
                 if (pseudo.isEmpty()) {
                     lastText = AiPseudoCalls.strip(lastText)
-                    XLog.trace("X/AI", "响应解析 format=RESPONSES round=$round tools=0 bodyChars=${lastText.length}")
+                    XLog.trace("X/AI", "响应解析：format=RESPONSES round=$round tools=0 bodyChars=${lastText.length}")
                     return finalText(lastText)
                 }
                 items.addAll(output.filter { it.text("type") != "message" })
-                XLog.trace("X/AI", "正文伪调用 round=$round count=${pseudo.size} names=${pseudo.map { it.first }}")
+                XLog.trace("X/AI", "正文伪调用：round=$round count=${pseudo.size} names=${pseudo.map { it.first }}")
                 val toolResults = session.runPseudo(pseudo, round)
                 pseudo.forEachIndexed { index, (name, arguments) ->
                     items += buildJsonObject {
@@ -577,7 +577,7 @@ internal class AiCall(
                 round++; continue
             }
             val names = calls.mapNotNull { it.text("name") }
-            XLog.trace("X/AI", "工具调用 round=$round count=${calls.size} names=$names")
+            XLog.trace("X/AI", "工具调用：round=$round count=${calls.size} names=$names")
             items.addAll(output)
             val parsedCalls = calls.map { item ->
                 val id = item.text("call_id").orEmpty()
@@ -641,8 +641,6 @@ internal class AiCall(
         return models
     }
 
-    fun generateImage(options: AiOptions, prompt: String, size: String = "1024x1024"): ByteArray = generateImages(options, prompt, size).first()
-
     /** 按服务实际返回的数量读取 Base64 或地址图片。 */
     fun generateImages(options: AiOptions, prompt: String, size: String = "1024x1024"): List<ByteArray> {
         options.validate()
@@ -667,7 +665,7 @@ internal class AiCall(
             val target = com.x.api.ApiRequest.address(address)
             fun port(uri: java.net.URI): Int = if (uri.port >= 0) uri.port else if (uri.scheme.equals("https", true)) 443 else 80
             val same = source.scheme.equals(target.scheme, true) && source.host.equals(target.host, true) && port(source) == port(target)
-            AiBinaryHttp.request(this, address, if (same) authorization(options) else mapOf("User-Agent" to AiUserAgent.value(options.userAgent)))
+            AiBinaryHttp.request(this, address, if (same) authorization(options) else mapOf("User-Agent" to AiUserAgent.value(options.userAgent)), options.key.trim())
         }
     }
 
@@ -811,7 +809,7 @@ internal class AiCall(
         var failure: Throwable? = null
         if (id.isNotBlank()) {
             try {
-                return AiBinaryHttp.request(this, options.videoContentEndpoint(id), authorization(options))
+                return AiBinaryHttp.request(this, options.videoContentEndpoint(id), authorization(options), options.key.trim())
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -827,7 +825,8 @@ internal class AiCall(
                 val same = source.scheme.equals(target.scheme, true) && source.host.equals(target.host, true) &&
                         port(source) == port(target)
                 return AiBinaryHttp.request(this, address,
-                        if (same) authorization(options) else mapOf("User-Agent" to AiUserAgent.value(options.userAgent)))
+                        if (same) authorization(options) else mapOf("User-Agent" to AiUserAgent.value(options.userAgent)),
+                        options.key.trim())
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -874,7 +873,7 @@ internal class AiCall(
         val url = URL(endpoint)
         val host = url.host
         val uaKind = if (options.userAgent.isBlank()) "default" else "custom"
-        XLog.i("X/AI", "请求开始 host=$host operation=$operation format=${options.format} ua=$uaKind model=${options.model.take(80)}")
+        XLog.i("X/AI", "请求开始：host=$host operation=$operation format=${options.format} ua=$uaKind model=${options.model.take(80)}")
         val http = url.openConnection() as HttpURLConnection
         http.instanceFollowRedirects = false
         http.connectTimeout = 15_000
@@ -902,15 +901,8 @@ internal class AiCall(
             if (code !in 200..299) {
                 val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
                 val detail = safeServiceMessage(response, options.key.trim())
-                XLog.w("X/AI", "请求失败 host=$host operation=$operation http=$code")
-                val reason = when (code) {
-                    401 -> "接口鉴权失败（401），请检查密钥与模型权限"
-                    403 -> "接口拒绝访问（403），请检查模型权限、服务开关与服务要求的 User-Agent"
-                    429 -> "接口请求过于频繁或额度不足（HTTP 429）"
-                    in 300..399 -> "接口发生重定向，请填写最终服务地址"
-                    else -> "接口请求失败（HTTP $code），请检查地址、模型和服务状态"
-                }
-                error(if (detail.isBlank()) reason else "$reason：$detail")
+                XLog.w("X/AI", "请求失败：host=$host operation=$operation http=$code")
+                error(errorReason(code, detail))
             }
             val contentType = http.contentType.orEmpty()
             val bytes = stream.use { input ->
@@ -927,11 +919,11 @@ internal class AiCall(
                 output.toByteArray()
             }
             require(bytes.isNotEmpty()) { "接口返回内容为空" }
-            XLog.i("X/AI", "request operation=$operation bytes=${bytes.size} http=$code elapsedMs=${(System.nanoTime() - startedAt) / 1_000_000}")
+            XLog.i("X/AI", "响应到达：operation=$operation bytes=${bytes.size} http=$code elapsedMs=${(System.nanoTime() - startedAt) / 1_000_000}")
             return BinaryResponse(bytes, contentType)
         } catch (error: Exception) {
             if (stopped.get() || error is CancellationException) {
-                XLog.i("X/AI", "请求已取消 host=$host operation=$operation format=${options.format} ua=$uaKind")
+                XLog.i("X/AI", "请求已取消：host=$host operation=$operation format=${options.format} ua=$uaKind")
                 throw CancellationException()
             }
             check()
@@ -940,7 +932,7 @@ internal class AiCall(
                 throw IllegalStateException("接口响应超时，请稍后重试")
             }
             if (error !is IllegalStateException && error !is IllegalArgumentException) {
-                XLog.w("X/AI", "请求异常 host=$host operation=$operation type=${XLog.errorType(error)}")
+                XLog.w("X/AI", "请求异常：host=$host operation=$operation type=${XLog.errorType(error)}")
             }
             throw error
         } finally {
@@ -973,7 +965,7 @@ internal class AiCall(
             options.format == AiFormat.RESPONSES -> "responses"
             else -> "chat"
         }
-        XLog.i("X/AI", "请求开始 host=$host operation=$operation format=${options.format} ua=$uaKind model=${options.model.take(80)}")
+        XLog.i("X/AI", "请求开始：host=$host operation=$operation format=${options.format} ua=$uaKind model=${options.model.take(80)}")
         val http = url.openConnection() as HttpURLConnection
         http.instanceFollowRedirects = false
         http.connectTimeout = 15_000
@@ -995,12 +987,12 @@ internal class AiCall(
                 http.outputStream.use { it.write(payload) }
                 sentAt = System.nanoTime()
                 requestStage?.invoke("已发送请求，等待模型响应")
-                XLog.i("X/AI", "请求已发送 host=$host operation=$operation bytes=${payload.size} format=${options.format} ua=$uaKind")
+                XLog.i("X/AI", "请求已发送：host=$host operation=$operation bytes=${payload.size} format=${options.format} ua=$uaKind")
             }
             check()
             val waitStarted = System.nanoTime()
             if (payload != null) requestStage?.invoke("正在等待模型首字节")
-            XLog.i("X/AI", "等待响应 host=$host operation=$operation format=${options.format} ua=$uaKind")
+            XLog.i("X/AI", "等待响应：host=$host operation=$operation format=${options.format} ua=$uaKind")
             val code = http.responseCode
             responseCode = code
             val headersAt = System.nanoTime()
@@ -1023,58 +1015,63 @@ internal class AiCall(
             }.orEmpty()
             val completedAt = System.nanoTime()
             if (payload != null && code in 200..299) requestStage?.invoke("模型响应已接收")
-            XLog.i("X/AI", "request inputChars=$inputCharacters outputChars=${response.length} http=$code uploadMs=${(sentAt - startedAt) / 1_000_000} responseWaitMs=${(headersAt - waitStarted) / 1_000_000} bodyMs=${(completedAt - headersAt) / 1_000_000}")
+            XLog.i("X/AI", "响应到达：inputChars=$inputCharacters outputChars=${response.length} http=$code uploadMs=${(sentAt - startedAt) / 1_000_000} responseWaitMs=${(headersAt - waitStarted) / 1_000_000} bodyMs=${(completedAt - headersAt) / 1_000_000}")
             check()
             if (code == 413) { contextRejectionCount.incrementAndGet(); throw AiContextLimitException() }
             if (code in setOf(400, 422)) {
                 val error = runCatching { (Json.parseToJsonElement(response) as? JsonObject)?.get("error") }.getOrNull()
                 val details = if (error is JsonObject) listOf("code", "type", "message", "param").mapNotNull { (error[it] as? JsonPrimitive)?.contentOrNull }.joinToString(" ")
                     else (error as? JsonPrimitive)?.contentOrNull.orEmpty()
-                if (Regex("context[_ -]length|context[_ -]window|maximum context|too many tokens|input.{0,24}too (long|large)|上下文.{0,12}(超|不足)", RegexOption.IGNORE_CASE).containsMatchIn(details)) {
+                if (contextLimitPattern.containsMatchIn(details)) {
                     contextRejectionCount.incrementAndGet()
                     throw AiContextLimitException()
                 }
                 if (options.format == AiFormat.RESPONSES && details.contains("web_search", ignoreCase = true) &&
-                        Regex("unsupported|not supported|does not support|not available|unknown tool|invalid (value|tool)|不支持|不可用", RegexOption.IGNORE_CASE)
-                                .containsMatchIn(details)) throw SearchUnsupported()
+                        searchUnsupportedPattern.containsMatchIn(details)) throw SearchUnsupported()
             }
             if (code !in 200..299) {
                 val detail = safeServiceMessage(response, options.key.trim())
-                XLog.w("X/AI", "请求失败 host=$host operation=$operation format=${options.format} ua=$uaKind http=$code")
-                val reason = when (code) {
-                    401 -> "接口鉴权失败（401），请检查密钥与模型权限"
-                    403 -> "接口拒绝访问（403），请检查模型权限与服务要求的 User-Agent"
-                    429 -> "接口请求过于频繁或额度不足（HTTP 429）"
-                    400 -> if (detail.contains("image endpoint", true) || detail.contains("image model", true) ||
-                            detail.contains("not supported on image", true))
-                        "图片接口拒绝了当前模型，请在「AI 接口 → 能力路由 → 图片生成」中选择图片模型，或让 Responses 模型使用 image_generation 工具"
-                    else "模型请求失败（HTTP $code），请检查地址、模型和服务状态"
-                    in 300..399 -> "接口发生重定向，请填写最终服务地址"
-                    else -> "模型请求失败（HTTP $code），请检查地址、模型和服务状态"
-                }
-                error(if (detail.isBlank()) reason else "$reason：$detail")
+                XLog.w("X/AI", "请求失败：host=$host operation=$operation format=${options.format} http=$code")
+                error(errorReason(code, detail, model = true))
             }
             return runCatching { Json.parseToJsonElement(response) as? JsonObject }
                     .getOrNull() ?: error("接口响应格式不正确，请使用 OpenAI 兼容接口")
         } catch (error: Exception) {
             if (stopped.get() || error is CancellationException) {
-                XLog.i("X/AI", "请求已取消 host=$host operation=$operation format=${options.format} ua=$uaKind")
+                XLog.i("X/AI", "请求已取消：host=$host operation=$operation format=${options.format} ua=$uaKind")
                 throw CancellationException()
             }
-            XLog.i("X/AI", "request failed inputChars=$inputCharacters http=$responseCode uploadMs=${(sentAt - startedAt) / 1_000_000} elapsedMs=${(System.nanoTime() - startedAt) / 1_000_000} type=${XLog.errorType(error)}")
+            XLog.i("X/AI", "请求失败：inputChars=$inputCharacters http=$responseCode uploadMs=${(sentAt - startedAt) / 1_000_000} elapsedMs=${(System.nanoTime() - startedAt) / 1_000_000} type=${XLog.errorType(error)}")
             check()
             if (error is java.net.SocketTimeoutException) {
                 timeoutCount.incrementAndGet()
                 throw IllegalStateException("模型响应超时，请缩小时间范围或更换更快的模型")
             }
             if (error !is IllegalStateException && error !is IllegalArgumentException) {
-                XLog.w("X/AI", "请求异常 host=$host operation=$operation type=${XLog.errorType(error)}")
+                XLog.w("X/AI", "请求异常：host=$host operation=$operation type=${XLog.errorType(error)}")
             }
             throw error
         } finally {
             connections.remove(http)
             http.disconnect()
         }
+    }
+
+    private fun errorReason(code: Int, detail: String, model: Boolean = false): String {
+        val prefix = if (model) "模型" else "接口"
+        val reason = when (code) {
+            401 -> "接口鉴权失败（401），请检查密钥与模型权限"
+            403 -> if (model) "接口拒绝访问（403），请检查模型权限与服务要求的 User-Agent"
+                   else "接口拒绝访问（403），请检查模型权限、服务开关与服务要求的 User-Agent"
+            429 -> "接口请求过于频繁或额度不足（HTTP 429）"
+            400 -> if (model && (detail.contains("image endpoint", true) || detail.contains("image model", true) ||
+                            detail.contains("not supported on image", true)))
+                        "图片接口拒绝了当前模型，请在「AI 接口 → 能力路由 → 图片生成」中选择图片模型，或让 Responses 模型使用 image_generation 工具"
+                    else "${prefix}请求失败（HTTP $code），请检查地址、模型和服务状态"
+            in 300..399 -> "接口发生重定向，请填写最终服务地址"
+            else -> "${prefix}请求失败（HTTP $code），请检查地址、模型和服务状态"
+        }
+        return if (detail.isBlank()) reason else "$reason：$detail"
     }
 
     private fun safeServiceMessage(response: String, key: String): String {
@@ -1087,17 +1084,15 @@ internal class AiCall(
             is JsonPrimitive -> error.contentOrNull.orEmpty()
             else -> ""
         }
-        return message.let { if (key.isBlank()) it else it.replace(key, "[已隐藏]", ignoreCase = false) }
-                .replace(Regex("(?i)bearer\\s+\\S+"), "Bearer [已隐藏]")
-                .replace(Regex("(?i)(api[_ -]?key|access[_ -]?token|token|secret|key)(\\s*[:=]\\s*)[^\\s,;]+")) { match ->
-                    "${match.groupValues[1]}${match.groupValues[2]}[已隐藏]"
-                }
-                .replace(Regex("(?i)sk-[a-z0-9_-]{8,}"), "[已隐藏]")
+        return com.x.core.SecretMask.mask(message, key)
                 .replace(Regex("[\\r\\n\\t]+"), " ")
                 .filter { it >= ' ' || it == ' ' }
                 .trim()
                 .take(240)
     }
+
+    private val contextLimitPattern = Regex("context[_ -]length|context[_ -]window|maximum context|too many tokens|input.{0,24}too (long|large)|上下文.{0,12}(超|不足)", RegexOption.IGNORE_CASE)
+    private val searchUnsupportedPattern = Regex("unsupported|not supported|does not support|not available|unknown tool|invalid (value|tool)|不支持|不可用", RegexOption.IGNORE_CASE)
 
     companion object {
         const val MEDIA_ONLY = "\u200B[x-ai-media-only]"

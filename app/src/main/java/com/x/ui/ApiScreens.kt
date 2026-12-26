@@ -10,6 +10,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.x.ai.AiCancellation
+import com.x.ai.AiConversation
+import com.x.ai.AiRuntime
 import com.x.ai.AiWorkQueue
 import com.x.api.*
 import com.x.core.XToast
@@ -76,7 +78,8 @@ internal fun ApiConfigScreen(scrollBehavior: ScrollBehavior, topInset: Dp, conte
         }
         group(title = "接口列表") {
             profiles.forEach { profile -> key(profile.id) {
-                XArrowRow(profile.name, "${profile.method.title} · ${profile.parameters.size} 个参数", icon = XIcons.Link,
+                XArrowRow(profile.name, "${profile.method.title} · ${profile.parameters.size} 个参数" +
+                        if (profile.trigger != ApiTriggerMode.OFF) " · ${profile.trigger.title}" else "", icon = XIcons.Link,
                         value = when {
                             profile.id == defaultId -> "默认"
                             !profile.enabled -> "已停用"
@@ -107,12 +110,36 @@ internal fun ApiServiceScreen(profileId: String?, scrollBehavior: ScrollBehavior
     val context = LocalContext.current
     val store = remember(context) { ApiStore(context) }
     val operation = remember(profileId) { AiUiOperation() }
+    val dialogs = remember(profileId) { XUiDialogs() }
     var profile by remember(profileId) { mutableStateOf(ApiProfile()) }
+    var keywordsText by remember(profileId) { mutableStateOf("") }
     var loaded by remember(profileId) { mutableStateOf(profileId == null) }
     var field by remember(profileId) { mutableStateOf<ApiParameter?>(null) }
     var fieldVisible by remember(profileId) { mutableStateOf(false) }
     var deleting by remember(profileId) { mutableStateOf(false) }
     var deleteFinished by remember(profileId) { mutableStateOf(false) }
+    var conversations by remember(profileId) { mutableStateOf(emptyList<AiConversation>()) }
+    var conversationsLoaded by remember(profileId) { mutableStateOf(false) }
+    var conversationsStatus by remember(profileId) { mutableStateOf("") }
+    fun loadConversations() {
+        val service = AiRuntime.current
+        if (service == null) {
+            conversationsStatus = "通讯录服务暂不可用"
+            return
+        }
+        conversationsStatus = ""
+        operation.start("正在读取会话", { callback -> service.conversations(contacts = true, callback = callback) }) { result ->
+            result.onSuccess { values ->
+                conversations = values
+                conversationsLoaded = true
+                val valid = values.filter { it.canAutoReply }.map { it.id }.toSet()
+                profile = profile.copy(triggerTalkers = profile.triggerTalkers.filter { it in valid })
+            }.onFailure {
+                conversationsStatus = it.message ?: "通讯录读取失败"
+                XToast.show(context, it.message ?: "通讯录读取失败")
+            }
+        }
+    }
     LaunchedEffect(profileId) {
         if (profileId == null) {
             operation.start("正在准备接口", { done -> ApiUiWork.run({ store.nextName() }, done) }) { result ->
@@ -125,14 +152,22 @@ internal fun ApiServiceScreen(profileId: String?, scrollBehavior: ScrollBehavior
         }, done) }) { result ->
             result.onSuccess {
                 profile = it
+                keywordsText = it.keywords.joinToString("/")
                 loaded = true
             }.onFailure { XToast.show(context, it.message ?: "读取失败") }
         }
     }
+    LaunchedEffect(profile.trigger != ApiTriggerMode.OFF) {
+        if (profile.trigger != ApiTriggerMode.OFF && !conversationsLoaded) loadConversations()
+    }
     DisposableEffect(Unit) { onDispose { operation.cancel() } }
     val busy = operation.busy || !loaded || field != null || deleting
     fun save() {
-        val current = runCatching { ApiAddressImport.splitAddress(profile).also { it.validate() } }.getOrElse {
+        val current = runCatching {
+            val normalized = profile.copy(keywords = ApiTrigger.keywords(profile.keywords),
+                    triggerTalkers = profile.triggerTalkers.distinct())
+            ApiAddressImport.splitAddress(normalized).also { it.validate() }
+        }.getOrElse {
             XToast.show(context, it.message ?: "请检查配置"); return
         }
         operation.start("正在保存接口", { done -> ApiUiWork.run({ store.save(current) }, done) }) { result ->
@@ -152,6 +187,37 @@ internal fun ApiServiceScreen(profileId: String?, scrollBehavior: ScrollBehavior
             }
             XSwitchRow("允许 AI 调用", "设为模型可调用的工具", icon = XIcons.Ai,
                     checked = profile.aiTool, enabled = !busy, onCheckedChange = { profile = profile.copy(aiTool = it) })
+        }
+        group(title = "消息触发") {
+            XDropdownRow("触发方式", summary = "收到他人文字消息时自动调用接口", icon = XIcons.Messages,
+                    items = ApiTriggerMode.entries.map { it.title }, selectedIndex = profile.trigger.ordinal, enabled = !busy) {
+                profile = profile.copy(trigger = ApiTriggerMode.entries[it])
+            }
+            if (profile.trigger != ApiTriggerMode.OFF) {
+                XTextFieldRow("触发关键词", summary = if (profile.trigger == ApiTriggerMode.AT) "选填；@我 且含关键词才触发"
+                        else "用 / 分隔，可写 点歌{参数名} 按顺序传参",
+                        value = keywordsText, placeholder = "点歌{ss}/解析", singleLine = false, minLines = 1,
+                        icon = XIcons.Tag, enabled = !busy, onValueChange = {
+                    keywordsText = it
+                    profile = profile.copy(keywords = ApiTrigger.parseKeywords(it))
+                })
+                XArrowRow("生效会话", summary = when {
+                    !conversationsLoaded -> conversationsStatus.ifBlank { "正在读取会话列表…" }
+                    profile.triggerTalkers.isEmpty() -> "未选择会话，不会触发"
+                    else -> "已选 ${profile.triggerTalkers.size} 个好友或群聊"
+                }, icon = XIcons.Members, enabled = !busy) {
+                    if (!conversationsLoaded) {
+                        loadConversations()
+                    } else {
+                        dialogs.recipients(conversations.filter { it.canAutoReply }.map { it.choice() },
+                                profile.triggerTalkers.toSet()) { chosen ->
+                            profile = profile.copy(triggerTalkers = chosen.toList())
+                        }
+                    }
+                }
+            }
+            XHelpContent("只处理他人 5 分钟内的新文字消息；关键词忽略大小写，群消息忽略开头 @昵称。没取到值的参数不带进请求；结果自动发回原会话。",
+                    summary = "关键词与变量说明")
         }
         group(title = "请求参数") {
             profile.parameters.forEach { parameter -> key(parameter.id) {
@@ -194,15 +260,16 @@ internal fun ApiServiceScreen(profileId: String?, scrollBehavior: ScrollBehavior
             }
         }, onClose = { deleting = false }) }) { XDialogHint("删除后会清除该接口的配置与密钥，且无法撤销。") }
     }
+    dialogs.Render()
 }
 
 private fun parameterSummary(parameter: ApiParameter): String = when {
     parameter.secret -> if (parameter.value.isBlank()) "待填写" else "已保存"
-    parameter.source == ApiSource.INPUT -> parameter.value.ifBlank { "使用时填写" }
+    parameter.source == ApiSource.INPUT -> "使用时填写"
     else -> parameter.value.take(24).ifBlank { "未填写" }
 }
 
-/** 参数名与值始终可见，取值方式、提交位置与 JSON 数据类型放在更多设置里。 */
+/** 参数名始终可见，固定值参数显示值，取值方式、提交位置与 JSON 数据类型放在更多设置里。 */
 @Composable
 private fun ApiParameterDialog(show: Boolean, initial: ApiParameter, isNew: Boolean, method: ApiMethod, onSave: (ApiParameter) -> Unit,
                                onDelete: () -> Unit, onDismiss: () -> Unit, onDismissFinished: () -> Unit) {
@@ -217,6 +284,7 @@ private fun ApiParameterDialog(show: Boolean, initial: ApiParameter, isNew: Bool
             require(value.name.isNotBlank()) { "请填写参数名" }
             val location = if (method == ApiMethod.GET && value.location == ApiLocation.BODY) ApiLocation.QUERY else value.location
             val changed = value.copy(source = source, secret = secret, location = location,
+                    value = if (source == ApiSource.INPUT) "" else value.value,
                     type = if (location == ApiLocation.BODY && method == ApiMethod.JSON) value.type else ApiType.TEXT)
             if (changed.value.isNotEmpty()) changed.parsed(changed.value)
             onSave(changed)
@@ -232,14 +300,12 @@ private fun ApiParameterDialog(show: Boolean, initial: ApiParameter, isNew: Bool
                 value = value.copy(name = name, secret = ApiParameterRules.secret(name, value.source))
                 message = ""
             })
-            XTextFieldRow(if (secret) "密钥" else if (source == ApiSource.INPUT) "默认值" else "值",
-                    summary = when {
-                        secret -> "按密钥加密保存，导出模板时清空"
-                        source == ApiSource.INPUT -> "调用时可修改，留空则不提交"
-                        else -> null
-                    },
-                    value = value.value, icon = if (secret) XIcons.Shield else XIcons.Edit, singleLine = value.type != ApiType.JSON,
-                    secret = secret, enabled = true, onValueChange = { value = value.copy(value = it) })
+            if (source == ApiSource.FIXED) {
+                XTextFieldRow(if (secret) "密钥" else "值",
+                        summary = if (secret) "按密钥加密保存，导出模板时清空" else null,
+                        value = value.value, icon = if (secret) XIcons.Shield else XIcons.Edit, singleLine = value.type != ApiType.JSON,
+                        secret = secret, enabled = true, onValueChange = { value = value.copy(value = it) })
+            }
             XExpandRow("更多设置", if (jsonBody) "取值方式、提交位置与数据类型" else "取值方式与提交位置",
                     icon = XIcons.Tune, expanded = advanced) { advanced = !advanced }
             if (advanced) {
@@ -263,7 +329,7 @@ private fun ApiParameterDialog(show: Boolean, initial: ApiParameter, isNew: Bool
 @Composable
 internal fun ApiInvocationFields(profile: ApiProfile, values: Map<String, String>, dialogs: XUiDialogs, enabled: Boolean = true, onChange: (String, String) -> Unit) {
     profile.parameters.filter { it.source == ApiSource.INPUT }.forEach { field -> key(field.id) {
-        val value = values[field.id] ?: field.value
+        val value = values[field.id].orEmpty()
         when {
             field.choices.isNotEmpty() -> XArrowRow(field.name, value = field.choices.firstOrNull { it.value == value }?.label ?: "请选择", icon = XIcons.Tag, enabled = enabled) {
                 dialogs.choose(field.name, field.choices.map { XChoiceOverlay.Choice(it.value, it.label, it.value) }, value) { onChange(field.id, it) }

@@ -2,6 +2,7 @@ package com.x.feature.wechat
 
 import com.x.config.XConfig
 import com.x.core.XLog
+import com.x.diagnostics.FeatureCapability
 import com.x.diagnostics.XDiagnostics
 import com.x.feature.Feature
 import com.x.feature.FeatureContext
@@ -25,6 +26,7 @@ class RemoveMomentsAdsFeature : Feature {
                     .getDeclaredConstructor(String::class.java)
         } catch (t: Throwable) {
             XLog.w(TAG, "广告信息构造未命中：${t.message}")
+            FeatureCapability.runtimeFailure(spec.id, "广告信息构造未命中", required = true)
             return
         }
         val config = context.config
@@ -47,6 +49,8 @@ class RemoveMomentsAdsFeature : Feature {
                 },
                 "x.remove_moments_ads.ctor"
         )
+        if (handle != null) FeatureCapability.clearRuntime(spec.id, "广告信息")
+        else FeatureCapability.runtimeFailure(spec.id, "广告信息钩子安装失败", required = true)
         XLog.i(
                 TAG,
                 if (handle != null) "朋友圈广告构造已接管: $AD_INFO_CLASS(String)"

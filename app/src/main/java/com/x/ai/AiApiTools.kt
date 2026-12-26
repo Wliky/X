@@ -24,8 +24,9 @@ internal object AiApiTools {
                     when (result.kind) {
                         ApiKind.IMAGE, ApiKind.AUDIO, ApiKind.VIDEO -> {
                             call.onToolOutput { verify(); media(result) }
+                            val count = result.allFiles().size
                             val label = when (result.kind) {
-                                ApiKind.IMAGE -> "图片"
+                                ApiKind.IMAGE -> if (count > 1) "图片（$count 张）" else "图片"
                                 ApiKind.AUDIO -> "语音"
                                 else -> "视频"
                             }
@@ -38,7 +39,7 @@ internal object AiApiTools {
                                 verify()
                                 val merged = card?.let { merge(it, remembered, profile.name) }
                                 remembered = null
-                                media(if (merged == null) result else ApiMedia(result.file, result.kind, result.text, merged))
+                                media(if (merged == null) result else ApiMedia(result.file, result.kind, result.text, merged, result.files))
                             }
                             "音乐卡片「${card?.title.orEmpty()}」已生成，将随本次回复直接发送给用户。" +
                                     "除非用户另外要求了歌词、介绍等文字内容，否则不要输出任何正文，直接结束回复；" +
@@ -47,12 +48,11 @@ internal object AiApiTools {
                         ApiKind.TEXT -> {
                             val card = result.card?.takeIf { it.title.isNotBlank() }
                             if (card != null) call.onToolOutput { remembered = card }
-                            var text = result.text
-                            profile.parameters.filter { it.secret && it.value.isNotBlank() }.forEach { text = text.replace(it.value, "[已隐藏]") }
-                            text
+                            result.text
                         }
                         ApiKind.FILE -> {
                             check(files.mkdirs() || files.isDirectory)
+                            pruneFiles(files)
                             result.file.copyTo(File(files, "${UUID.randomUUID()}.bin"))
                             "接口返回文件，已保存在模块本地；当前聊天通道不能自动发送此格式，不能向对方声称已经发送文件"
                         }
@@ -72,6 +72,12 @@ internal object AiApiTools {
         }
     }
 
+    /** 接口文件目录只保留最近的若干个，避免长期增长。 */
+    private fun pruneFiles(directory: File) {
+        val files = directory.listFiles()?.sortedByDescending { it.lastModified() } ?: return
+        files.drop(MAX_FILES).forEach { runCatching { it.delete() } }
+    }
+
     /** 仅补全同一首歌缺少的卡片字段。 */
     internal fun merge(card: ApiCard, remembered: ApiCard?, name: String): ApiCard {
         if (remembered == null) return card
@@ -85,4 +91,6 @@ internal object AiApiTools {
                 card.coverUrl.ifBlank { remembered.coverUrl }, card.lyric,
                 card.durationMs.takeIf { it > 0 } ?: remembered.durationMs)
     }
+
+    private const val MAX_FILES = 64
 }

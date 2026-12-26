@@ -3,6 +3,7 @@ package com.x.feature.wechat
 import com.x.config.XConfig
 import com.x.core.MethodDescriptor
 import com.x.core.XLog
+import com.x.diagnostics.FeatureCapability
 import com.x.diagnostics.XDiagnostics
 import com.x.feature.Feature
 import com.x.feature.FeatureContext
@@ -26,10 +27,12 @@ class TypingReportBlockFeature : Feature {
         val method = context.target("block_typing_report")
         if (method == null) {
             XLog.w(TAG, "未命中正在输入上报方法，功能不可用")
+            FeatureCapability.runtimeFailure(spec.id, "正在输入上报方法未命中", required = true)
             return
         }
         if (!TypingReportSignature.matches(method)) {
             XLog.w(TAG, "正在输入上报方法签名不符：${MethodDescriptor.describe(method)}")
+            FeatureCapability.runtimeFailure(spec.id, "正在输入上报方法签名不符", required = true)
             return
         }
         val config = context.config
@@ -52,6 +55,8 @@ class TypingReportBlockFeature : Feature {
                 },
                 "x.block_typing_report.send"
         )
+        if (handle != null) FeatureCapability.clearRuntime(spec.id, "正在输入上报")
+        else FeatureCapability.runtimeFailure(spec.id, "正在输入上报钩子安装失败", required = true)
         XLog.i(
                 TAG,
                 if (handle != null) "正在输入上报已接管: ${MethodDescriptor.describe(method)}"

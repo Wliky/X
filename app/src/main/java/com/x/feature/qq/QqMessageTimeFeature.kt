@@ -10,6 +10,7 @@ import com.x.config.ConfigSource
 import com.x.config.XConfig
 import com.x.core.Reflect
 import com.x.core.XLog
+import com.x.diagnostics.FeatureCapability
 import com.x.diagnostics.XDiagnostics
 import com.x.feature.Feature
 import com.x.feature.FeatureContext
@@ -58,6 +59,7 @@ class QqMessageTimeFeature : Feature {
         val bind = context.target(QqTargets.CHAT_ITEM_BIND)
         if (bind == null) {
             XLog.w(TAG, "气泡绑定钩子未命中，消息时间不可用")
+            FeatureCapability.runtimeFailure(ID, "气泡绑定钩子未命中", required = true)
             return
         }
         val hooked = context.hooks.hook(
@@ -73,7 +75,12 @@ class QqMessageTimeFeature : Feature {
                 },
                 "$ID.bind"
         )
-        if (hooked != null) XLog.i(TAG, "消息时间钩子已装：气泡绑定")
+        if (hooked != null) {
+            FeatureCapability.clearRuntime(ID, "气泡绑定")
+            XLog.i(TAG, "消息时间钩子已装：气泡绑定")
+        } else {
+            FeatureCapability.runtimeFailure(ID, "气泡绑定钩子安装失败", required = true)
+        }
     }
 
     /** 从气泡 ViewHolder 取整行的 itemView，取不到时退回气泡容器。 */

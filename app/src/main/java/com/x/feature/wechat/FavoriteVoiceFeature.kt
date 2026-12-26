@@ -80,9 +80,7 @@ class FavoriteVoiceFeature {
                     val ui = FavoriteTargets.menuUi(builder)
                     val favorite = FavoriteTargets.menuItem(builder)
                     val voice = FavoriteTargets.voice(favorite)
-                    XLog.i(TAG, "收藏长按菜单：位置 " + FavoriteTargets.menuPosition(builder)
-                            + "，type=" + FavoriteTargets.favoriteType(favorite)
-                            + "，voice=" + (voice != null))
+                    XLog.i(TAG, "收藏长按菜单：位置=${FavoriteTargets.menuPosition(builder)} type=${FavoriteTargets.favoriteType(favorite)} hasVoice=${voice != null}")
                     if (voice != null && saveEnabled(context) && ui is Context) {
                         addSaveMenuItem(targets, menu, ui)
                         XLog.i(TAG, "收藏语音菜单已添加「保存」")
@@ -116,9 +114,7 @@ class FavoriteVoiceFeature {
                 val favorite = direct ?: FavoriteTargets.activityItem(activity, position)
                 val voice = FavoriteTargets.voice(favorite)
                         ?: FavoriteTargets.voice(FavoriteTargets.activityItem(activity, position))
-                XLog.i(TAG, "收藏长按菜单点击：动作 " + action + "，位置 " + position
-                        + "，type=" + FavoriteTargets.favoriteType(favorite)
-                        + "，voice=" + (voice != null) + "，enabled=" + enabled(context))
+                XLog.i(TAG, "收藏长按菜单点击：动作=$action 位置=$position type=${FavoriteTargets.favoriteType(favorite)} hasVoice=${voice != null} enabled=${enabled(context)}")
                 if (voice == null) return@Hooker chain.proceed()
                 if (action == MENU_SAVE) {
                     if (!saveEnabled(context)) return@Hooker chain.proceed()
@@ -157,7 +153,7 @@ class FavoriteVoiceFeature {
                 val data = if (args.size > 2) args[2] as? Intent else null
                 val pending = pendingForward
                 pendingForward = null
-                XLog.i(TAG, "选人页返回：返回码 " + resultCode + "，待处理 " + (pending != null))
+                XLog.i(TAG, "选人页返回：返回码=$resultCode 待处理=${pending != null}")
                 val self = chain.getThisObject()
                 if (resultCode == Activity.RESULT_OK && data != null &&
                         pending != null && forwardEnabled(context)) {
@@ -357,8 +353,7 @@ class FavoriteVoiceFeature {
         val length = normalizeDuration(rawLength)
         val raws = FavoriteTargets.dataPaths(targets.dataPath, data)
         var path = readable(activity, raws, targets.vfsOpen)
-        XLog.i(TAG, "收藏语音解析：原始 " + raws + "，本地 " + path
-                + "，rawLength=" + rawLength + "，length=" + length)
+        XLog.i(TAG, "收藏语音解析：原始=$raws 本地=$path rawLength=$rawLength length=$length")
         if (!isReadable(path)) {
             downloadFavorite(activity, favorite, targets.download)
             val deadline = System.currentTimeMillis() + DOWNLOAD_TIMEOUT_MS
@@ -471,7 +466,7 @@ class FavoriteVoiceFeature {
                     iconNames = listOf("icons_filled_download", "icons_filled_share"),
                     iconKind = MenuIconKind.DOWNLOAD, group = 0)
         }
-        XLog.i(TAG, "收藏语音保存菜单图标 图标 " + icon)
+        XLog.i(TAG, "收藏语音保存菜单图标：icon=$icon")
     }
 
     /** 取「保存」菜单图标资源。 */

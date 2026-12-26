@@ -6,13 +6,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalContext
 import com.x.diagnostics.AdaptationDiagnostic
 import com.x.compat.HostAdapter
-import com.x.core.XLog
 import com.x.diagnostics.DiagnosticsSnapshot
 import com.x.diagnostics.HealthState
 import com.x.host.HostVersion
@@ -93,20 +91,25 @@ internal fun UnavailableFeatureRows(
 internal fun LazyListScope.unavailableNotice(feature: FeatureUi, reason: String) {
     if (feature.locked) return
     val actual = feature.issueReason(reason)
-    val limited = feature.switchEnabled &&
-            (feature.limitationReason.isNotBlank() || feature.healthState == HealthState.PARTIAL)
+    val limited = feature.limited()
     if (feature.switchEnabled && !limited) return
     val title = when {
-        limited -> "部分能力受限"
+        limited -> "部分子项未适配"
         actual.contains("缺少") -> "缺少必需接口"
         actual.contains("安装") || actual.contains("异常") || feature.healthState == HealthState.ERROR ->
             "功能安装或运行异常"
         !feature.switchEnabled -> "当前宿主版本不支持"
         else -> "当前无法使用"
     }
-    val summary = buildString {
-        append(actual.ifBlank { if (limited) "部分能力当前不可用" else "当前功能无法生效" })
-        if (!limited && feature.enabled) append("，设置已保留")
+    val summary = if (limited) {
+        val detail = feature.limitationDetail()
+        if (detail.isBlank()) "部分子项未适配，其余功能可正常使用"
+        else "未适配：$detail，其余功能可正常使用"
+    } else {
+        buildString {
+            append(actual.ifBlank { "当前功能无法生效" })
+            if (feature.enabled) append("，设置已保留")
+        }
     }
     group {
         XTextRow(title = title, icon = XIcons.Warning, summary = summary)
@@ -120,8 +123,6 @@ internal fun SettingsScreen(
         onThemeChange: (ThemeMode) -> Unit,
         data: DataUi,
         dataActions: DataActions,
-        logLevel: XLog.Level,
-        onLogLevelChange: (XLog.Level) -> Unit,
         scrollBehavior: ScrollBehavior,
         topInset: Dp,
         contentBottomPadding: Dp,
@@ -130,7 +131,6 @@ internal fun SettingsScreen(
     val confirmation = remember { DataActionConfirmationState() }
     var backupPicker by remember { mutableStateOf(false) }
     var backupChoice by remember { mutableStateOf<String?>(null) }
-    var contentSamples by remember { mutableStateOf(XLog.contentSamplesEnabled) }
     val idle = data.operation.isEmpty()
     val qq = data.qq
     XPage(
@@ -174,32 +174,12 @@ internal fun SettingsScreen(
                     icon = XIcons.Database,
                     onClick = { onOpenRoute(ROUTE_DATA) }
             )
-            var expanded by rememberSaveable { mutableStateOf(false) }
-            val logLevels = XLog.Level.entries
-            XExpandRow(
-                    title = "日志选项",
-                    summary = "等级 ${logLevel.label} · 采样 ${if (contentSamples) "开" else "关"}",
-                    icon = XIcons.ListView,
-                    expanded = expanded,
-                    onClick = { expanded = !expanded }
+            XArrowRow(
+                    title = "模块日志",
+                    summary = "查看、保存与分享模块运行日志",
+                    icon = XIcons.Diagnostics,
+                    onClick = { onOpenRoute(ROUTE_LOGS) }
             )
-            if (expanded) {
-                XDropdownRow(
-                        title = "日志等级",
-                        summary = "选择后立即生效",
-                        items = logLevels.map { it.label },
-                        icon = XIcons.ListView,
-                        selectedIndex = logLevels.indexOf(logLevel).coerceAtLeast(0),
-                        onSelectedIndexChange = { index -> onLogLevelChange(logLevels[index]) }
-                )
-                XSwitchRow(
-                        title = "敏感内容采样",
-                        summary = "含正文与姓名，慎分享日志",
-                        icon = XIcons.Lock,
-                        checked = contentSamples,
-                        onCheckedChange = { contentSamples = it; XLog.setContentSamples(it) }
-                )
-            }
         }
         group(title = "关于") {
             XArrowRow(
@@ -409,6 +389,22 @@ internal fun AvailabilityScreen(
                         summary = "接口与钩子已就绪",
                         icon = XIcons.Ok
                 )
+            }
+        }
+        if (overview.limited.isNotEmpty()) {
+            group(title = "部分受限 · ${overview.limited.size} 项") {
+                overview.limited.forEach { feature ->
+                    val detail = feature.limitationDetail()
+                    XArrowRow(
+                            title = feature.title,
+                            summary = buildString {
+                                append(if (detail.isBlank()) "个别子项未适配" else "未适配：$detail")
+                                append(if (feature.enabled) " · 已开启" else " · 未开启")
+                            },
+                            icon = XIcons.Info,
+                            onClick = { onOpenFeature(feature.id) }
+                    )
+                }
             }
         }
         if (pendingRestart.isPending || data.failedBackups != null) {

@@ -7,6 +7,7 @@ import com.x.config.XConfig
 import com.x.core.MethodDescriptor
 import com.x.core.Reflect
 import com.x.core.XLog
+import com.x.diagnostics.FeatureCapability
 import com.x.diagnostics.XDiagnostics
 import com.x.feature.Feature
 import com.x.feature.FeatureContext
@@ -50,10 +51,12 @@ class AntiRevokeFeature : Feature {
         val method = context.target("revoke_entry")
         if (method == null) {
             XLog.w(TAG, "撤回入口未解析，防撤回不可用")
+            FeatureCapability.runtimeFailure(spec.id, "撤回入口未解析", required = true)
             return
         }
         if (!RevokeEntrySignature.matches(method)) {
             XLog.w(TAG, "撤回入口签名不符，跳过防撤回：${MethodDescriptor.describe(method)}")
+            FeatureCapability.runtimeFailure(spec.id, "撤回入口签名不符", required = true)
             return
         }
         val inserter = context.target("system_notice_insert")
@@ -211,6 +214,7 @@ class AntiRevokeFeature : Feature {
             XLog.w(TAG, "$reason，群聊提示在会话列表可能显示为「微信用户」")
         }
 
+        FeatureCapability.clearRuntime(spec.id, "撤回入口")
         XLog.i(
                 TAG,
                 "防撤回已安装: ${MethodDescriptor.describe(method)} 提示=${inserter != null} " +
@@ -263,13 +267,12 @@ class AntiRevokeFeature : Feature {
             val mutatedSelf = event.self && id == event.originSvrId &&
                     isSelfRecallRow(info) && hasUsableContent(info)
             if (isValidMessage(info) && (!isRecallNotice(info) || mutatedSelf)) {
-                XLog.i(TAG, "撤回原消息：编号 $id，来源：${if (raw == null) "缓存" else "数据库"}" +
-                        " 类型=${info!!.type} isSend=${info.isSend}")
+                XLog.i(TAG, "撤回原消息：id=$id 来源=${if (raw == null) "缓存" else "数据库"} 类型=${info!!.type} isSend=${info.isSend}")
                 return info
             }
             val seqInfo = binding.read(writeApi.bySeq(talker, id))
             if (isValidMessage(seqInfo) && !isRecallNotice(seqInfo)) {
-                XLog.i(TAG, "撤回原消息：序号 $id 类型：${seqInfo!!.type}")
+                XLog.i(TAG, "撤回原消息：seq=$id 类型=${seqInfo!!.type}")
                 return seqInfo
             }
         }
@@ -351,8 +354,7 @@ class AntiRevokeFeature : Feature {
                 ""
             }
             val content = recalled.content.orEmpty()
-            XLog.i(TAG, "自撤回原文：类型=${recalled.type} isSend=${recalled.isSend}$subtype " +
-                    "来源=${if (resolved == null) "兜底" else "解析"} 正文长度=${content.length}")
+            XLog.i(TAG, "自撤回原文：类型=${recalled.type} isSend=${recalled.isSend}$subtype 来源=${if (resolved == null) "兜底" else "解析"} 正文长度=${content.length}")
             XLog.sample(TAG) { "自撤回正文：${NoticeRenderer.brief(content)}" }
         }
         val recallTime = System.currentTimeMillis() / 1000L

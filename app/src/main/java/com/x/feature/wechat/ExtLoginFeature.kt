@@ -8,6 +8,7 @@ import com.x.config.ConfigSource
 import com.x.config.XConfig
 import com.x.config.XSettings
 import com.x.core.XLog
+import com.x.diagnostics.FeatureCapability
 import com.x.diagnostics.XDiagnostics
 import com.x.feature.Feature
 import com.x.feature.FeatureContext
@@ -36,11 +37,13 @@ class ExtLoginFeature : Feature {
             Class.forName(ACTIVITY, false, context.loader)
         } catch (t: Throwable) {
             XLog.w(TAG, "登录确认页未找到：${t.message}")
+            FeatureCapability.runtimeFailure(spec.id, "登录确认页未找到", required = true)
             return
         }
         val initView = LoginReflection.method(page, "initView")
         if (initView == null) {
             XLog.w(TAG, "登录确认页没有 initView，无法接管")
+            FeatureCapability.runtimeFailure(spec.id, "登录确认页没有 initView", required = true)
             return
         }
         val config = context.config
@@ -55,6 +58,8 @@ class ExtLoginFeature : Feature {
                 },
                 "x.ext_device_login.init"
         )
+        if (handle != null) FeatureCapability.clearRuntime(spec.id, "登录确认页")
+        else FeatureCapability.runtimeFailure(spec.id, "登录确认页钩子安装失败", required = true)
         XLog.i(
                 TAG,
                 if (handle != null) "登录确认页已接管: $ACTIVITY"
@@ -74,6 +79,7 @@ private fun scheduleAutoLogin(
     val auto = LoginReflection.checkBox(target, ExtLoginSelection.AUTO_FIELD)
     if (sync == null && auto == null) {
         XLog.w(TAG, "登录确认页找不到复选框 A/C，跳过自动确认")
+        FeatureCapability.runtimeFailure(id, "登录确认页缺少复选框")
         return
     }
     val decor = target.window?.decorView ?: return
@@ -135,10 +141,12 @@ private fun applyAutoLogin(
     val login = LOGIN_ACTIONS.firstNotNullOfOrNull { LoginReflection.method(target.javaClass, it) }
     if (login == null) {
         XLog.w(TAG, "找不到登录处理方法，自动确认不可用")
+        FeatureCapability.runtimeFailure(id, "登录处理方法未命中")
         return
     }
     login.isAccessible = true
     login.invoke(target)
+    FeatureCapability.clearRuntime(id, "登录处理")
     XDiagnostics.hit(diagnostics, id)
     XLog.i(TAG, "已自动确认登录：导入聊天记录：$syncChecked 自动登录该设备：$autoChecked")
 }

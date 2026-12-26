@@ -51,7 +51,7 @@ object WeChatNetQueue {
             XLog.w(TAG, "网络队列未命中")
             return false
         }
-        val candidates = Reflect.matchingMethods(queue) { isCapture(it) }.take(MAX_HOOKS)
+        val candidates = capturePoints(queue)
         if (candidates.isEmpty()) {
             XLog.w(TAG, "网络队列没有可用的捕获点：${queue.name}")
             return false
@@ -71,7 +71,7 @@ object WeChatNetQueue {
                     "x.net_queue.capture." + method.name + "." + method.parameterTypes.size
             )
         }
-        XLog.i(TAG, "网络队列已接管：${queue.name}，捕获点 ${candidates.size} 个")
+        XLog.d(TAG, "网络队列已接管：${queue.name}，捕获点 ${candidates.size} 个")
         return true
     }
 
@@ -101,6 +101,10 @@ object WeChatNetQueue {
             false
         }
     }
+
+    /** 队列类上的捕获点：与安装时同一套判定。 */
+    internal fun capturePoints(queue: Class<*>): List<Method> =
+            Reflect.matchingMethods(queue) { isCapture(it) }.take(MAX_HOOKS)
 
     /** 捕获点特征：实例方法、一到两个参数。 */
     private fun isCapture(method: Method): Boolean {

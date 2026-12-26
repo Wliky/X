@@ -133,16 +133,16 @@ internal class MessageTimeSurface(private val binding: ChatBinding) {
                     val formatBinding = if (tv != null && fresh != null) {
                         rowFormatBinding(tv, fresh, tv.text ?: "")
                     } else null
+                    val nativeVisible = tv != null && MessageTimeEditLogic.hasNativeTime(tv.visibility, tv.text)
                     val unavailableReason = when {
                         formatter == null -> "当前微信版本暂未适配原生时间格式"
-                        tv == null || tv.visibility != View.VISIBLE || tv.text.isNullOrBlank() ->
-                            "该消息未显示原生时间条，暂不支持修改时间"
                         formatBinding == null -> "尚未捕获该时间条的微信格式，请刷新消息后重试"
                         else -> null
                     }
                     val target = if (enabled && account.isNotBlank() && fresh != null &&
-                            row != null && roots[row] == accountGeneration && MessageTimeEditLogic.accepts(fresh)) {
-                        Target(fresh, account, accountGeneration, tv?.text?.toString().orEmpty(), formatBinding,
+                            row != null && roots[row] == accountGeneration && MessageTimeEditLogic.accepts(fresh) &&
+                            nativeVisible) {
+                        Target(fresh, account, accountGeneration, tv.text?.toString().orEmpty(), formatBinding,
                                 unavailableReason, UiSupport.activityOf(view))
                     } else null
                     lastTarget.capture(target)
@@ -629,6 +629,9 @@ internal class MessageTimeRenderState(nativeText: CharSequence, nativeVisibility
 internal object MessageTimeEditLogic {
     fun canOpenEditor(unavailableReason: String?, hasOverride: Boolean): Boolean =
             unavailableReason == null || hasOverride
+
+    fun hasNativeTime(visibility: Int, text: CharSequence?): Boolean =
+            visibility == View.VISIBLE && !text.isNullOrBlank()
 
     fun accepts(info: ChatBinding.MessageInfo?): Boolean =
             info != null && info.msgId > 0L && info.createTimeSeconds > 0L && !info.talker.isNullOrBlank()

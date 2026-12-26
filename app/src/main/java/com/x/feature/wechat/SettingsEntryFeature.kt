@@ -12,7 +12,7 @@ class SettingsEntryFeature : Feature {
     override val spec: FeatureSpec = WeChatFeatures.SETTINGS_ENTRY
 
     override fun install(context: FeatureContext) {
-        SettingsEntryInjector.install(context.hooks, context.loader, context.moduleApk)
+        SettingsEntryInjector.install(context.hooks, context.loader, context.moduleApk, featureId = spec.id)
         XLog.i(TAG, "设置页入口已安装")
     }
 

@@ -14,7 +14,7 @@ internal data class ConfigContent(
 internal object ConfigDocument {
     const val MAX_BYTES = 256 * 1024
     private const val MAX_STRING = 16 * 1024
-    private val commonBooleans = setOf(XConfig.KEY_ENABLED, XConfig.KEY_VERBOSE_LOG,
+    private val commonBooleans = setOf(XConfig.KEY_ENABLED,
             XSettings.KEY_ANTI_REVOKE_NOTICE, XSettings.KEY_ANTI_REVOKE_SHOW_NATIVE_NOTICE,
             XSettings.KEY_ANTI_REVOKE_SELF_CUSTOM_NOTICE, XSettings.KEY_UI_FLOATING_NAV,
             XSettings.KEY_UI_SWIPE_BACK, XSettings.KEY_UI_NAV_BLUR)
@@ -33,6 +33,7 @@ internal object ConfigDocument {
             XSettings.KEY_EXT_LOGIN_AUTO_DEVICE, XSettings.KEY_MOMENTS_SOURCE_RANDOM,
             XSettings.KEY_MESSAGE_TAIL_SOURCE_RANDOM, XSettings.KEY_REAL_NAME_GROUP_NICKNAME,
             XSettings.KEY_RED_PACKET_GRAB_SELF, XSettings.KEY_SNS_COMMENT_ANTI_RECALL,
+            XSettings.KEY_SEC_MSG_SEND, XSettings.KEY_SEC_MSG_ANTI,
             XConfig.KEY_EDIT_MESSAGE_TIME)
     private val wechatStrings = setOf(XSettings.KEY_GROUP_ACTIVITY, XSettings.KEY_MOMENTS_SOURCE_LABEL,
             XSettings.KEY_MESSAGE_TAIL_SOURCE_LABEL, XSettings.KEY_FAKE_VOICE_DURATION_MS,

@@ -30,6 +30,16 @@ internal object AiWebTools {
     }
 
     private val unavailable = Regex("""(?i)^(?:404(?: not found)?|403 forbidden|page not found|service unavailable|页面不存在|网页不存在|页面已删除|请先登录|需要登录|登录后查看|安全验证|访问受限|环境异常|请完成验证|sign in|log in|access denied|just a moment|verify you are human|checking your browser)(?:[\s:：，。！·…|_-]|$)""")
+    private val articleTag = Regex("""(?is)<(?:article|main)\b[^>]*>(.*?)</(?:article|main)>""")
+    private val titleTag = Regex("""(?is)<title[^>]*>(.*?)</title>""")
+    private val pageUnavailable = Regex("""(?i)^(?:please enable javascript|you need to enable javascript|请开启javascript|请启用javascript|请打开微信客户端|该内容已被发布者删除)""")
+    private val scriptStyle = Regex("""(?is)<(script|style|noscript)[^>]*>.*?</\1>""")
+    private val htmlComment = Regex("""(?s)<!--.*?-->""")
+    private val lineBreak = Regex("""(?i)<br\s*/?>|</p>|</div>|</h[1-6]>|</li>""")
+    private val anyTag = Regex("""(?s)<[^>]+>""")
+    private val horizontalSpace = Regex("""[ \t\u000B\f\r]+""")
+    private val multiNewline = Regex("""\n{2,}""")
+    private val charsetHeader = Regex("""charset=\s*["']?([^;\s"']+)""", RegexOption.IGNORE_CASE)
 
     private fun readUrl(raw: String, call: AiCall): String {
         val url = raw.trim().let { if (it.startsWith("http://") || it.startsWith("https://")) it else "https://$it" }
@@ -38,18 +48,17 @@ internal object AiWebTools {
     }
 
     internal fun pageText(source: String, html: String): String {
-        val article = Regex("(?is)<(?:article|main)\\b[^>]*>(.*?)</(?:article|main)>")
-                .find(html)?.groupValues?.get(1)
+        val article = articleTag.find(html)?.groupValues?.get(1)
         val body = article?.let(::htmlToText)?.takeIf { it.isNotBlank() }
         val text = body ?: htmlToText(html)
         require(text.isNotBlank()) { "页面没有可读正文" }
-        val title = Regex("(?is)<title[^>]*>(.*?)</title>").find(html)?.groupValues?.get(1).orEmpty()
+        val title = titleTag.find(html)?.groupValues?.get(1).orEmpty()
         val firstLine = text.lineSequence().first().trim()
         require(!unavailable.containsMatchIn(title.trim()) && !unavailable.containsMatchIn(firstLine)) {
             "页面不可用或要求登录验证，请换来源，勿依据提示页总结"
         }
         require(text !in setOf("{}", "[]", "null") &&
-                !Regex("""(?i)^(?:please enable javascript|you need to enable javascript|请开启javascript|请启用javascript|请打开微信客户端|该内容已被发布者删除)""").containsMatchIn(text)) {
+                !pageUnavailable.containsMatchIn(text)) {
             "未获取有效正文，请换来源核实"
         }
         val status = if (text.length > MAX_PAGE_CHARS) "已截断" else "未截断"
@@ -108,21 +117,20 @@ internal object AiWebTools {
                 require(output.size() <= maxBytes) { "网页内容过大" }
             }
         }
-        val encoding = Regex("charset=\\s*[\"']?([^;\\s\"']+)", RegexOption.IGNORE_CASE)
-                .find(contentType.orEmpty())?.groupValues?.get(1)
+        val encoding = charsetHeader.find(contentType.orEmpty())?.groupValues?.get(1)
         val charset = encoding?.let { runCatching { Charset.forName(it) }.getOrNull() } ?: Charsets.UTF_8
         return String(output.toByteArray(), charset)
     }
 
     private fun htmlToText(html: String): String = html
-            .replace(Regex("(?is)<(script|style|noscript)[^>]*>.*?</\\1>"), " ")
-            .replace(Regex("(?s)<!--.*?-->"), " ")
-            .replace(Regex("(?i)<br\\s*/?>|</p>|</div>|</h[1-6]>|</li>"), "\n")
-            .replace(Regex("(?s)<[^>]+>"), " ")
+            .replace(scriptStyle, " ")
+            .replace(htmlComment, " ")
+            .replace(lineBreak, "\n")
+            .replace(anyTag, " ")
             .replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">")
             .replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&")
-            .replace(Regex("[ \\t\\u000B\\f\\r]+"), " ")
-            .replace(Regex("\\n{2,}"), "\n")
+            .replace(horizontalSpace, " ")
+            .replace(multiNewline, "\n")
             .trim()
 
     private fun isPublicUrl(url: String): Boolean = runCatching {

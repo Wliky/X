@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
+import com.x.core.MODULE_LOG_MAX_ENTRIES
+import com.x.core.MODULE_LOG_RETENTION_MS
+import com.x.core.ModuleLogEntry
 import com.x.core.XLog
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -45,7 +48,7 @@ object XDataStore {
                 opened = db
                 createTables(db)
                 loadDeletedIds(db)
-                XLog.i(TAG, "数据仓库已就绪：${dbFile.name}")
+                XLog.d(TAG, "数据仓库已就绪：${dbFile.name}")
             } catch (throwable: Throwable) {
                 XLog.w(TAG, "数据仓库打不开，删除记录与编辑备份本次不可用："
                         + throwable.message)
@@ -99,6 +102,18 @@ object XDataStore {
                 + "quoted_expected TEXT,quoted_previous TEXT,created_at INTEGER NOT NULL,"
                 + "fail_count INTEGER NOT NULL DEFAULT 0)")
         ensureMessageTimeOverrideTable(db)
+        db.execSQL("CREATE TABLE IF NOT EXISTS module_logs("
+                + "id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                + "created_at INTEGER NOT NULL,"
+                + "priority INTEGER NOT NULL,"
+                + "tag TEXT NOT NULL,"
+                + "process TEXT NOT NULL,"
+                + "message TEXT NOT NULL,"
+                + "sampled INTEGER NOT NULL DEFAULT 0)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_module_logs_time ON module_logs(created_at)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS module_log_state("
+                + "k TEXT PRIMARY KEY,"
+                + "v INTEGER NOT NULL)")
     }
 
     /** 时间覆盖表按当前字段建立，旧字段表直接重建。 */
@@ -463,6 +478,100 @@ object XDataStore {
         }
     }
 
+    /** 数据库是否已就绪。 */
+    internal fun isOpen(): Boolean = database?.isOpen == true
+
+    /** 追加模块日志并滚动清理过期与超出上限的记录。 */
+    @Synchronized
+    internal fun appendModuleLogs(entries: List<ModuleLogEntry>): Boolean {
+        if (entries.isEmpty()) return true
+        val db = database ?: return false
+        return try {
+            db.beginTransaction()
+            try {
+                val cutoff = logClearBefore(db)
+                val accepted = entries.filter { it.time > cutoff }
+                if (accepted.isNotEmpty()) {
+                    val statement = db.compileStatement("INSERT INTO module_logs"
+                            + "(created_at,priority,tag,process,message,sampled) VALUES(?,?,?,?,?,?)")
+                    try {
+                        for (entry in accepted) {
+                            statement.clearBindings()
+                            statement.bindLong(1, entry.time)
+                            statement.bindLong(2, entry.priority.toLong())
+                            statement.bindString(3, entry.tag)
+                            statement.bindString(4, entry.process)
+                            statement.bindString(5, entry.message)
+                            statement.bindLong(6, if (entry.sampled) 1L else 0L)
+                            statement.executeInsert()
+                        }
+                    } finally {
+                        statement.close()
+                    }
+                }
+                val now = System.currentTimeMillis()
+                db.delete("module_logs", "created_at < ?",
+                        arrayOf((now - MODULE_LOG_RETENTION_MS).toString()))
+                db.execSQL("DELETE FROM module_logs WHERE id NOT IN "
+                        + "(SELECT id FROM module_logs ORDER BY id DESC LIMIT $MODULE_LOG_MAX_ENTRIES)")
+                db.setTransactionSuccessful()
+                true
+            } finally {
+                db.endTransaction()
+            }
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /** 读取最近保留的模块日志，按时间倒序。 */
+    @Synchronized
+    internal fun moduleLogs(): List<ModuleLogEntry> {
+        val db = database ?: return emptyList()
+        val entries = ArrayList<ModuleLogEntry>()
+        val minTime = System.currentTimeMillis() - MODULE_LOG_RETENTION_MS
+        try {
+            db.rawQuery("SELECT id,created_at,priority,tag,process,message,sampled FROM module_logs "
+                    + "WHERE created_at >= ? ORDER BY created_at DESC, id DESC LIMIT $MODULE_LOG_MAX_ENTRIES",
+                    arrayOf(minTime.toString())).use { cursor ->
+                while (cursor.moveToNext()) {
+                    entries.add(ModuleLogEntry(cursor.getLong(0), cursor.getLong(1), cursor.getInt(2),
+                            cursor.getString(3), cursor.getString(4), cursor.getString(5),
+                            cursor.getInt(6) != 0))
+                }
+            }
+        } catch (_: Throwable) {
+            entries.clear()
+        }
+        return entries
+    }
+
+    /** 清空全部进程的模块日志，返回删除条数。 */
+    @Synchronized
+    fun clearModuleLogs(): Int {
+        val db = checkNotNull(database) { "模块数据库不可用" }
+        db.beginTransaction()
+        try {
+            val removed = db.delete("module_logs", null, null)
+            markLogClear(db, System.currentTimeMillis())
+            db.setTransactionSuccessful()
+            return removed
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    private fun logClearBefore(db: SQLiteDatabase): Long =
+            db.rawQuery("SELECT v FROM module_log_state WHERE k = ?",
+                    arrayOf("clear_before")).use { cursor ->
+                if (cursor.moveToFirst()) cursor.getLong(0) else 0L
+            }
+
+    private fun markLogClear(db: SQLiteDatabase, time: Long) {
+        db.execSQL("INSERT OR REPLACE INTO module_log_state(k,v) VALUES(?,?)",
+                arrayOf<Any>("clear_before", time))
+    }
+
     /** 清空模块全部业务数据，返回删除的记录数。 */
     @Synchronized
     fun clearAll(): Int {
@@ -471,9 +580,10 @@ object XDataStore {
         db.beginTransaction()
         try {
             for (table in listOf("module_preferences", "sns_deleted", "edit_backup",
-                    "edit_backup_quote", "edit_backup_v2", "message_time_override")) {
+                    "edit_backup_quote", "edit_backup_v2", "message_time_override", "module_logs")) {
                 removed += db.delete(table, null, null)
             }
+            markLogClear(db, System.currentTimeMillis())
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()

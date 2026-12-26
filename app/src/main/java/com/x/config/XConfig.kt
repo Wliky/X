@@ -6,7 +6,6 @@ object XConfig {
     const val AI_DATA_NAMESPACE = "ai"
     const val AI_USAGE_NAMESPACE = "ai_usage"
     const val KEY_ENABLED = "module_enabled"
-    const val KEY_VERBOSE_LOG = "verbose_log"
     const val KEY_ANTI_REVOKE = "anti_revoke"
     const val KEY_ANTI_REVOKE_NOTICE = "anti_revoke_notice"
     const val KEY_ANTI_REVOKE_NOTICE_TEXT = "anti_revoke_notice_text"
@@ -43,6 +42,7 @@ object XConfig {
     const val KEY_FAKE_SNS_LIKE = "feature_fake_sns_like_enabled"
     const val KEY_FAKE_SNS_COMMENT = "feature_fake_sns_comment_enabled"
     const val KEY_FAKE_SNS_FORWARD = "feature_fake_sns_forward_enabled"
+    const val KEY_SEC_MSG = "feature_sec_msg_enabled"
     const val KEY_GAME_EMOJI = "feature_game_emoji_enabled"
     const val KEY_FAKE_BALANCE = "feature_fake_balance_enabled"
     const val KEY_DISABLE_HOT_UPDATE = "feature_disable_hot_update_enabled"
@@ -56,7 +56,6 @@ object XConfig {
     const val KEY_FRIEND_CHECK = "feature_friend_check_enabled"
     const val KEY_SCHEDULED_SEND = "feature_scheduled_send_enabled"
     const val DEFAULT_ENABLED = true
-    const val DEFAULT_VERBOSE_LOG = false
     const val DEFAULT_TYPING_REPORT_BLOCK = false
     const val DEFAULT_FAKE_VOICE_DURATION = false
     const val DEFAULT_REMOVE_FORWARD_LIMIT = false
@@ -82,6 +81,7 @@ object XConfig {
     const val DEFAULT_FAKE_SNS_LIKE = false
     const val DEFAULT_FAKE_SNS_COMMENT = false
     const val DEFAULT_FAKE_SNS_FORWARD = false
+    const val DEFAULT_SEC_MSG = false
     const val DEFAULT_GAME_EMOJI = false
     const val DEFAULT_FAKE_BALANCE = false
     const val DEFAULT_EDIT_MESSAGE_TIME = false

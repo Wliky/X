@@ -6,6 +6,7 @@ import com.x.config.XConfig
 import com.x.core.Reflect
 import com.x.core.XLog
 import com.x.data.XDataStore
+import com.x.diagnostics.FeatureCapability
 import com.x.diagnostics.XDiagnostics
 import com.x.feature.Feature
 import com.x.feature.FeatureContext
@@ -71,18 +72,16 @@ class SnsAntiRecallFeature : Feature {
         val delete = context.target("sns_delete")
         if (delete == null) {
             XLog.w(TAG, "未定位到 SnsInfoStorage.delete(long)，物理删除拦截不可用")
+            FeatureCapability.runtimeFailure(spec.id, "朋友圈删除入口未命中", required = true)
             return
         }
+        FeatureCapability.clearRuntime(spec.id, "朋友圈删除")
         val owner = delete.declaringClass
         val targets = SnsStorageTargets.of(context)
         snsTargets = targets
-        XLog.i(TAG, "朋友圈存储层：删除方法 " + delete.name +
-                " snapshot=" + (targets.snapshot?.name ?: "无") +
-                " update=" + targets.updates.size + " 个" +
-                " replace=" + targets.replaces.size + " 个" +
-                " filterUpdate=" + targets.filterUpdates.size + " 个" +
-                " timelineCursor=" + targets.timelineCursors.size + " 个" +
-                " cleanDbExpire=" + (targets.cleanDbExpire?.name ?: "无"))
+        XLog.i(TAG, "朋友圈存储层：删除方法=${delete.name} snapshot=${targets.snapshot?.name ?: "无"} " +
+                "update=${targets.updates.size} replace=${targets.replaces.size} filterUpdate=${targets.filterUpdates.size} " +
+                "timelineCursor=${targets.timelineCursors.size} cleanDbExpire=${targets.cleanDbExpire?.name ?: "无"}")
         accessible(targets.snapshot)
 
         hookDeleteMethod(context, delete, targets.snapshot)
@@ -156,7 +155,7 @@ class SnsAntiRecallFeature : Feature {
                 XLog.w(TAG, "挂接存储构造失败：" + t.message)
             }
         }
-        XLog.i(TAG, "已挂接存储构造 " + storageClass.name + " 共 " + hooked + " 个")
+        XLog.d(TAG, "已挂接存储构造 " + storageClass.name + " 共 " + hooked + " 个")
     }
 
     /**
@@ -194,7 +193,7 @@ class SnsAntiRecallFeature : Feature {
                         },
                         "x.sns_anti_recall.cursor." + method.name
                 )
-                XLog.i(TAG, "已挂接主列表 Cursor 查询：" + method.name)
+                XLog.d(TAG, "已挂接主列表 Cursor 查询：" + method.name)
             } catch (t: Throwable) {
                 XLog.w(TAG, "挂接主列表 Cursor 查询 " + method.name + " 失败：" + t.message)
             }
@@ -248,7 +247,7 @@ class SnsAntiRecallFeature : Feature {
             }
         }
         val deleted = hookSqlDelete(context, database)
-        XLog.i(TAG, "查询改写已挂接：" + database.javaClass.name + " 共 " + hooked +
+        XLog.d(TAG, "查询改写已挂接：" + database.javaClass.name + " 共 " + hooked +
                 " 个查询入口，" + deleted + " 个删除入口")
     }
 
@@ -368,16 +367,14 @@ class SnsAntiRecallFeature : Feature {
                             chain.proceed()
                         } else {
                             val args = chain.args
-                            XLog.i(TAG, "拦下过期清理 createTime<" + (args.getOrNull(0) ?: "?") +
-                                    " limit=" + (args.getOrNull(1) ?: "?") +
-                                    " exclude=" + (args.getOrNull(2) ?: "?"))
+                            XLog.i(TAG, "拦下过期清理：createTime<${args.getOrNull(0) ?: "?"} limit=${args.getOrNull(1) ?: "?"} exclude=${args.getOrNull(2) ?: "?"}")
                             XDiagnostics.hit(context.diagnostics, spec.id)
                             null
                         }
                     },
                     "x.sns_anti_recall.clean." + method.name
             )
-            XLog.i(TAG, "已挂接过期清理拦截点：" + method.name)
+            XLog.d(TAG, "已挂接过期清理拦截点：" + method.name)
         } catch (t: Throwable) {
             XLog.w(TAG, "挂接过期清理 " + method.name + " 失败：" + t.message)
         }
@@ -414,16 +411,12 @@ class SnsAntiRecallFeature : Feature {
                                 } else {
                                     val current = readSourceType(info)
                                     if (current and SnsSupport.SOURCE_TYPE_VISIBLE.toLong() != SnsSupport.SOURCE_TYPE_VISIBLE.toLong()) {
-                                        XLog.i(TAG, "放行不可见行删除 动态 " +
-                                                java.lang.Long.toUnsignedString(snsId) +
-                                                " sourceType=" + current)
+                                        XLog.i(TAG, "放行不可见行删除：动态=${java.lang.Long.toUnsignedString(snsId)} sourceType=$current")
                                         chain.proceed()
                                     } else {
                                         recordDeleted(snsId)
                                         XDiagnostics.hit(context.diagnostics, spec.id)
-                                        XLog.i(TAG, "拦下物理删除 动态 " +
-                                                java.lang.Long.toUnsignedString(snsId) +
-                                                " sourceType=" + current)
+                                        XLog.i(TAG, "拦下物理删除：动态=${java.lang.Long.toUnsignedString(snsId)} sourceType=$current")
                                         true
                                     }
                                 }
@@ -473,9 +466,7 @@ class SnsAntiRecallFeature : Feature {
                                     val stored = snapshot(chain.thisObject, snapshotMethod, snsId)
                                     val current = if (stored == null) 0L else readSourceType(stored)
                                     if (stored == null) {
-                                        XLog.w(TAG, "删除对象在库中不存在 动态 " +
-                                                java.lang.Long.toUnsignedString(snsId) +
-                                                " tracked=" + tracked + " incoming=" + incoming)
+                                        XLog.w(TAG, "删除对象在库中不存在：动态=${java.lang.Long.toUnsignedString(snsId)} tracked=$tracked incoming=$incoming")
                                     }
                                     if (!tracked &&
                                             current and SnsSupport.SOURCE_TYPE_TIMELINE.toLong() == 0L) {
@@ -485,9 +476,7 @@ class SnsAntiRecallFeature : Feature {
                                         recordDeleted(snsId)
                                         setTimelineBit(info, incoming)
                                         XDiagnostics.hit(context.diagnostics, spec.id)
-                                        XLog.i(TAG, "拦下逻辑删除 动态 " +
-                                                java.lang.Long.toUnsignedString(snsId) +
-                                                " incoming=" + incoming + " stored=" + current)
+                                        XLog.i(TAG, "拦下逻辑删除：动态=${java.lang.Long.toUnsignedString(snsId)} incoming=$incoming stored=$current")
                                         chain.proceed()
                                     }
                                 }
@@ -511,7 +500,7 @@ class SnsAntiRecallFeature : Feature {
             return
         }
         for (method in methods) hookFilterUpdateMethod(context, method)
-        XLog.i(TAG, "已挂接 " + methods.size + " 个清位 UPDATE 入口")
+        XLog.d(TAG, "已挂接 " + methods.size + " 个清位 UPDATE 入口")
     }
 
     private fun hookFilterUpdateMethod(context: FeatureContext, method: Method) {
@@ -586,9 +575,7 @@ class SnsAntiRecallFeature : Feature {
                                         recordDeleted(snsId)
                                         setTimelineBit(info, incoming)
                                         XDiagnostics.hit(context.diagnostics, spec.id)
-                                        XLog.i(TAG, "拦下覆盖写入（" + method.name + "）动态 " +
-                                                java.lang.Long.toUnsignedString(snsId) +
-                                                " incoming=" + incoming + " stored=" + current)
+                                        XLog.i(TAG, "拦下覆盖写入：方法=${method.name} 动态=${java.lang.Long.toUnsignedString(snsId)} incoming=$incoming stored=$current")
                                         chain.proceed()
                                     }
                                 }

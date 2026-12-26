@@ -2,6 +2,7 @@ package com.x.feature.wechat
 
 import com.x.config.XConfig
 import com.x.core.XLog
+import com.x.diagnostics.FeatureCapability
 import com.x.diagnostics.XDiagnostics
 import com.x.feature.Feature
 import com.x.feature.FeatureContext
@@ -24,6 +25,7 @@ class FakeScanCameraFeature : Feature {
                 .filter { ScanHandlerSignature.matches(it) }
         if (handlers.isEmpty()) {
             XLog.w(TAG, "扫码入口未命中，功能不可用")
+            FeatureCapability.runtimeFailure(spec.id, "扫码入口未命中", required = true)
             return
         }
         val config = context.config
@@ -58,6 +60,8 @@ class FakeScanCameraFeature : Feature {
             )
             if (handle != null) installed++
         }
+        if (installed > 0) FeatureCapability.clearRuntime(spec.id, "扫码入口")
+        else FeatureCapability.runtimeFailure(spec.id, "扫码入口钩子安装失败", required = true)
         XLog.i(TAG, "扫码入口接管 $installed/${handlers.size} 个")
     }
 }

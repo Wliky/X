@@ -4,6 +4,7 @@ import com.x.config.XConfig
 import com.x.core.MethodDescriptor
 import com.x.core.Reflect
 import com.x.core.XLog
+import com.x.diagnostics.FeatureCapability
 import com.x.diagnostics.XDiagnostics
 import com.x.feature.Feature
 import com.x.feature.FeatureContext
@@ -35,6 +36,7 @@ class CallMediaLimitFeature : Feature {
                 .flatMap(context::targetList).distinct()
         if (occupyMethods.isEmpty() && guards.isEmpty()) {
             XLog.w(TAG, "通话限制锚点未命中，功能不可用")
+            FeatureCapability.runtimeFailure(spec.id, "通话限制锚点未命中", required = true)
             return
         }
         val config = context.config
@@ -85,6 +87,12 @@ class CallMediaLimitFeature : Feature {
                     "x.call_media.guard." + MethodDescriptor.of(guard)
             )
             if (handle != null) guardInstalled++
+        }
+        if (installed + guardInstalled > 0) FeatureCapability.clearRuntime(spec.id, "通话限制")
+        else FeatureCapability.runtimeFailure(spec.id, "通话限制钩子未安装", required = true)
+        if (voipInstalled) FeatureCapability.clearRuntime(spec.id, "通话状态事件")
+        else if (CallMediaLogic.voipEventAvailable(context)) {
+            FeatureCapability.runtimeFailure(spec.id, "通话状态事件未接管")
         }
         XLog.i(
                 TAG,
@@ -151,6 +159,10 @@ object CallMediaLogic {
             if (depth <= 0) VOICE_WINDOW.remove() else VOICE_WINDOW.set(depth)
         }
     }
+
+    /** 通话状态事件类是否存在。 */
+    fun voipEventAvailable(context: FeatureContext): Boolean =
+            Reflect.classOf(VOIP_EVENT_CLASS, context.loader) != null
 
     /**
      * 通话状态事件里带着一份"设备是否被占用"的结果对象，微信后续读它而不再调用

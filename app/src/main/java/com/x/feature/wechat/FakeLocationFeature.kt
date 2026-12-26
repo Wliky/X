@@ -7,6 +7,7 @@ import com.x.config.ConfigSource
 import com.x.config.XConfig
 import com.x.config.XSettings
 import com.x.core.XLog
+import com.x.diagnostics.FeatureCapability
 import com.x.diagnostics.XDiagnostics
 import com.x.feature.Feature
 import com.x.feature.FeatureContext
@@ -94,6 +95,7 @@ private fun installSdkEntry(context: FeatureContext, loader: ClassLoader) {
     val managerType = loadClass(SDK_MANAGER, loader)
     if (listenerType == null || managerType == null) {
         XLog.w(TAG, "定位 SDK 入口不可用")
+        FeatureCapability.runtimeFailure(FEATURE_ID, "定位 SDK 入口不可用")
         return
     }
     var installed = 0
@@ -113,7 +115,12 @@ private fun installSdkEntry(context: FeatureContext, loader: ClassLoader) {
         )
         if (handle != null) installed++
     }
-    if (installed > 0) XLog.i(TAG, "定位 SDK 入口已接管：$installed 个请求方法")
+    if (installed > 0) {
+        FeatureCapability.clearRuntime(FEATURE_ID, "定位 SDK 入口")
+        XLog.d(TAG, "定位 SDK 入口已接管：$installed 个请求方法")
+    } else {
+        FeatureCapability.runtimeFailure(FEATURE_ID, "定位 SDK 入口未接管")
+    }
 }
 
 private fun installSourceHooks(context: FeatureContext, loader: ClassLoader) {
@@ -162,11 +169,13 @@ private fun hookLocationImpl(context: FeatureContext, componentLoader: ClassLoad
     } catch (t: Throwable) {
         LocationState.probedLoaders.remove(key)
         XLog.w(TAG, "定位对象未接管：${XLog.errorType(t)}")
+        FeatureCapability.runtimeFailure(FEATURE_ID, "定位对象未接管")
         return false
     }
     hookGetters(context, impl)
     hookLocationText(context, impl)
-    XLog.i(TAG, "定位对象已接管：${impl.name} 加载器：${componentLoader.javaClass.name}")
+    FeatureCapability.clearRuntime(FEATURE_ID, "定位对象未接管")
+    XLog.d(TAG, "定位对象已接管：${impl.name} 加载器：${componentLoader.javaClass.name}")
     return true
 }
 
@@ -191,7 +200,7 @@ private fun hookLocationText(context: FeatureContext, implClass: Class<*>) {
                             chain.proceed()
                         } else {
                             if (firstHit.compareAndSet(true, false)) {
-                                XLog.i(TAG, "定位地名已替换，长度=${name.length}")
+                                XLog.i(TAG, "定位地名已替换：长度=${name.length}")
                             }
                             countHit(diagnostics, sandbox)
                             fake
@@ -213,7 +222,7 @@ private fun hookSystemLocation(context: FeatureContext) {
     }
     hookCoordinateGetter(context, declared(location, "getLatitude"), true)
     hookCoordinateGetter(context, declared(location, "getLongitude"), false)
-    XLog.i(TAG, "系统 Location 已接管：$ANDROID_LOCATION")
+    XLog.d(TAG, "系统 Location 已接管：$ANDROID_LOCATION")
     installProviderDiscovery(context)
 }
 
@@ -249,7 +258,7 @@ private fun installProviderDiscovery(context: FeatureContext) {
         )
         if (handle != null) installed++
     }
-    if (installed > 0) XLog.i(TAG, "系统定位入口已接管：$installed 个方法")
+    if (installed > 0) XLog.d(TAG, "系统定位入口已接管：$installed 个方法")
 }
 
 private fun hookRequestedListener(

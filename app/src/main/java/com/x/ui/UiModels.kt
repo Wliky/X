@@ -1,6 +1,7 @@
 package com.x.ui
 
 import com.x.config.XSettings
+import com.x.diagnostics.FeatureCapability
 import com.x.diagnostics.FeatureHealth
 import com.x.diagnostics.HealthState
 import com.x.diagnostics.isIssue
@@ -35,7 +36,9 @@ internal data class ChatUi(
         val autoOriginalLive: Boolean = true,
         val autoOriginalView: Boolean = true,
         val realNameGroupNickname: Boolean = XSettings.DEFAULT_REAL_NAME_GROUP_NICKNAME,
-        val realNameMaskReplacement: String = ""
+        val realNameMaskReplacement: String = "",
+        val secMsgSendEnabled: Boolean = XSettings.DEFAULT_SEC_MSG_SEND,
+        val secMsgAntiEnabled: Boolean = XSettings.DEFAULT_SEC_MSG_ANTI
 )
 
 internal enum class FeatureGroup(val title: String) {
@@ -70,6 +73,7 @@ internal enum class FeatureKind {
     FAKE_VOICE_DURATION,
     EDIT_MESSAGE,
     AUTO_ORIGINAL_IMAGE,
+    SEC_MSG,
     FRIEND_CHECK,
     WECHAT_STEP,
     DIAGNOSTICS,
@@ -116,7 +120,7 @@ internal data class MomentsUi(
         val deletedMark: String = "",
         val antiRecallEnabled: Boolean = false,
         val commentAntiRecallEnabled: Boolean = XSettings.DEFAULT_SNS_COMMENT_ANTI_RECALL,
-        val commentDeletedMark: String = XSettings.DEFAULT_SNS_COMMENT_DELETED_MARK
+        val commentDeletedMark: String = ""
 )
 
 /** 列表副标题展示不可用原因或功能效果。 */
@@ -222,7 +226,20 @@ internal fun FeatureUi.withHealth(health: FeatureHealth?, blocked: String): Feat
 internal fun FeatureUi.hasIssue(): Boolean = blockedReason.isNotBlank() || limitationReason.isNotBlank() ||
         healthState?.isIssue() == true
 
-internal fun FeatureUi.unavailable(): Boolean = hasIssue() || (!locked && !switchEnabled)
+/** 主功能可用、仅部分可选接口未适配的功能。 */
+internal fun FeatureUi.limited(): Boolean = switchEnabled && blockedReason.isBlank() &&
+        (limitationReason.isNotBlank() || healthState == HealthState.PARTIAL)
+
+internal fun FeatureUi.unavailable(): Boolean = if (limited()) false else hasIssue() || (!locked && !switchEnabled)
+
+/** 可选接口未适配的说明文字，去掉内部前缀。 */
+internal fun FeatureUi.limitationDetail(): String {
+    val raw = limitationReason.trim()
+    if (raw.isEmpty()) return ""
+    val prefix = FeatureCapability.PARTIAL_CHANGED
+    if (!raw.startsWith(prefix)) return raw
+    return raw.removePrefix(prefix).trimStart('：', ':', ' ').trim()
+}
 
 /** 功能不可用的原因：阻塞优先，其次受限，最后用页面给的兜底说明。 */
 internal fun FeatureUi.issueReason(fallback: String = ""): String =
@@ -230,7 +247,7 @@ internal fun FeatureUi.issueReason(fallback: String = ""): String =
 
 internal fun FeatureUi.pendingReason(): String = issueReason().ifEmpty {
     when {
-        healthState == HealthState.PARTIAL -> "部分能力未就绪，仍可使用已就绪的部分"
+        healthState == HealthState.PARTIAL -> "部分子项未适配，其余功能可用"
         healthState == HealthState.DEFERRED -> "等待宿主运行时就绪"
         healthState == HealthState.TARGET_MISSING -> "缺少必需接口，当前无法生效"
         healthState == HealthState.ERROR -> "运行异常，当前无法生效"

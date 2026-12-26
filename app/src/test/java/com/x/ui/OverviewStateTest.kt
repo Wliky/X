@@ -149,6 +149,26 @@ class OverviewStateTest {
                         pendingRestart = PendingRestart(mapOf("adaptation" to "适配结果已更新"))).title)
     }
 
+    @Test fun partialFeatureStaysUsableAndIsListedSeparately() {
+        val partialHealth = FeatureHealth(
+                feature.id, feature.title, HealthState.PARTIAL, 0, 0,
+                "部分接口已变化，待适配：应用上下文"
+        )
+        val state = hostOverview(version, CompatibilityStatus.AUTO,
+                DiagnosticsSnapshot(
+                        version = version.displayName(),
+                        status = CompatibilityStatus.AUTO.label(),
+                        features = listOf(partialHealth)
+                ),
+                listOf(feature))
+        assertEquals(OverviewTone.READY, state.tone)
+        assertEquals("运行正常", state.title)
+        assertTrue(state.unavailable.isEmpty())
+        assertEquals(listOf("example"), state.limited.map { it.id })
+        assertEquals("接口与钩子已就绪，1 项功能有个别子项未适配", state.summary)
+        assertFalse(state.limited.single().unavailable())
+    }
+
     @Test fun unavailableListDeduplicatesByFeatureAndAnnotatesNoActionItems() {
         val healthy = feature
         val broken = feature.copy(id = "broken", title = "功能b", blockedReason = "缺少 会话列表")

@@ -19,7 +19,8 @@ class QqSettingsEntryFeature : Feature {
                 SettingsEntryInjector.QQ_SETTINGS_UI,
                 "SettingActivity",
                 null,
-                SettingsEntryInjector.QQ_SETTINGS_FRAGMENTS
+                SettingsEntryInjector.QQ_SETTINGS_FRAGMENTS,
+                spec.id
         )
         XLog.i(TAG, "QQ 设置页入口已安装")
     }

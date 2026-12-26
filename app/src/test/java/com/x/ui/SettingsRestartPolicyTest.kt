@@ -32,8 +32,8 @@ class SettingsRestartPolicyTest {
         assertTrue(flags.keys.none(SettingsRestartPolicy::requiresRestart))
         assertFalse(SettingsRestartPolicy.changed(emptyMap<String, Any>(), flags))
         assertTrue(ChatUi().realNameGroupNickname)
-        assertFalse(ToolsUi().redPacketGrabSelf)
-        assertFalse(MomentsUi().commentAntiRecallEnabled)
+        assertTrue(ToolsUi().redPacketGrabSelf)
+        assertTrue(MomentsUi().commentAntiRecallEnabled)
     }
 
     @Test

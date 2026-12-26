@@ -24,7 +24,7 @@ internal class AutoReceiveTransferFeature : Feature {
                 if (request == null) runtime.fail(task, "转账确认请求签名不匹配")
                 else runtime.send(task, request, "转账确认") { code, json ->
                     if (PaymentResponses.transferConfirmed(code, json)) runtime.success(task, transfer.totalFee.toLong())
-                    else runtime.fail(task, "转账未确认收款或需要人工处理，错误码 $code")
+                    else runtime.fail(task, "转账未确认收款或需要人工处理，错误码 $code", service = true)
                 }
             }
         }

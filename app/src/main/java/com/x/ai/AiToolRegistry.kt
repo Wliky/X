@@ -57,7 +57,7 @@ internal class AiToolRegistry {
 
     fun run(name: String, arguments: String, onSuccess: (String) -> Unit = {}, beforeExecute: () -> Unit = {}): String = try {
         val tool = tools[name] ?: error("工具未启用或已不存在")
-        XLog.trace("X/AI", "工具调用 name=$name args=${AiToolLog.arguments(arguments)}")
+        XLog.trace("X/AI", "工具调用：name=$name args=${AiToolLog.arguments(arguments)}")
         val args = Json.parseToJsonElement(arguments.ifBlank { "{}" }) as? JsonObject ?: error("工具参数需要 JSON 对象")
         tool.validate(args)
         if (tool.media) for (key in tool.parameters["required"]?.jsonArray.orEmpty()) {
@@ -66,13 +66,13 @@ internal class AiToolRegistry {
         }
         beforeExecute()
         val result = tool.execute(args).also(onSuccess)
-        XLog.trace("X/AI", "工具完成 name=$name resultChars=${result.length}")
+        XLog.trace("X/AI", "工具完成：name=$name resultChars=${result.length}")
         result
     } catch (error: CancellationException) { throw error }
     catch (error: Exception) {
         val message = error.message.orEmpty().replace(Regex("https?://\\S+"), "[接口地址]").take(300)
                 .ifBlank { "工具执行失败，请核对参数或服务状态" }
-        XLog.trace("X/AI", "工具失败 error=${XLog.errorType(error)}")
+        XLog.trace("X/AI", "工具失败：error=${XLog.errorType(error)}")
         errorResult(message)
     }
 
@@ -112,8 +112,7 @@ internal class AiToolRegistry {
                 }
                 if (field.choices.isNotEmpty()) put("enum", JsonArray(field.choices.map { field.parsed(it.value) }.distinct()))
             } }.toMap()
-            val required = fields.withIndex().filter { (_, field) -> field.value.isEmpty() }.map { "p${it.index}" }
-            return objectSchema(properties, required)
+            return objectSchema(properties, emptyList())
         }
 
         private fun apiFieldDescription(field: ApiParameter): String = buildString {
@@ -125,21 +124,17 @@ internal class AiToolRegistry {
                     if (choice.label == choice.value) choice.value else "${choice.value}（${choice.label}）"
                 }.take(240))
             }
-            if (field.value.isEmpty()) append("；必填") else append("；可省略，省略时使用接口配置的默认值")
         }.take(400)
 
+        /** 模型没给或给了空值的参数不传。 */
         fun apiInputs(profile: ApiProfile, args: JsonObject): Map<String, String> {
             val fields = inputFields(profile)
             require(args.keys.all { key -> fields.indices.any { key == "p$it" } }) { "工具参数不存在" }
             val result = LinkedHashMap<String, String>()
             fields.forEachIndexed { index, field ->
-                val value = args["p$index"]?.takeUnless { it == JsonNull }
-                if (value == null) {
-                    require(field.value.isNotEmpty()) { "缺少必填参数：${field.name}" }
-                    return@forEachIndexed
-                }
+                val value = args["p$index"]?.takeUnless { it == JsonNull } ?: return@forEachIndexed
                 val raw = if (value is JsonPrimitive && value.isString) value.content else value.toString()
-                if (field.value.isEmpty()) require(raw.isNotBlank()) { "缺少必填参数：${field.name}" }
+                if (raw.isBlank()) return@forEachIndexed
                 result[field.id] = selectedValue(field, raw)
             }
             return result

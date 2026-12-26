@@ -17,8 +17,10 @@ internal data class HostOverview(
         val tone: OverviewTone,
         val enabled: Int,
         val total: Int,
-        /** 缺接口、安装失败或能力受限的功能，含未开启；开启状态只作为标注。 */
+        /** 缺接口、安装失败或功能无法使用的功能，含未开启；开启状态只作为标注。 */
         val unavailable: List<FeatureUi>,
+        /** 主功能可用、仅部分可选接口未适配的功能。 */
+        val limited: List<FeatureUi> = emptyList(),
         val recorded: Boolean,
         val checkHistory: String? = null
 )
@@ -67,6 +69,7 @@ internal fun hostOverview(
         } else feature
     }
     val unavailable = effective.filter { it.unavailable() }.distinctBy { it.id }.sortedByDescending { it.enabled }
+    val limited = effective.filter { it.limited() }.distinctBy { it.id }.sortedByDescending { it.enabled }
     val tone: OverviewTone
     val baseTitle: String
     val baseSummary: String
@@ -99,7 +102,8 @@ internal fun hostOverview(
         else -> {
             tone = OverviewTone.READY
             baseTitle = "运行正常"
-            baseSummary = "接口与钩子已就绪，没有发现异常"
+            baseSummary = if (limited.isEmpty()) "接口与钩子已就绪，没有发现异常"
+            else "接口与钩子已就绪，${limited.size} 项功能有个别子项未适配"
         }
     }
     val restartApplies = pendingRestart.isPending && tone == OverviewTone.READY
@@ -114,7 +118,7 @@ internal fun hostOverview(
             host = if (known) "${version.hostLabel} ${version.displayName()}" else "宿主信息未就绪",
             title = title, summary = summary, tone = finalTone,
             enabled = features.count { it.enabled }, total = features.size,
-            unavailable = unavailable, recorded = snapshot != null,
+            unavailable = unavailable, limited = limited, recorded = snapshot != null,
             checkHistory = adaptationDiagnostic?.history?.display()
     )
 }

@@ -123,7 +123,7 @@ class UiPreviewActivity : ComponentActivity() {
                     AiConversationDialog(show, if (initial == "chat") null else if (initial in listOf("range", "empty", "progress")) AiTask.SUMMARY else AiTask.READ,
                             "示例会话", true, true, false, false,
                             observe = { it(null); AiCancellation {} },
-                            generate = { _, _, progress, _, callback ->
+                            generate = { _, _, _, progress, _, callback ->
                                 if (initial == "progress") progress("正在生成总结，等待模型返回")
                                 else callback(if (initial == "empty") Result.failure(IllegalArgumentException("所选时间内没有可读取的文字消息"))
                                         else Result.success(AiSummaryResult("【主要话题】\n周末出行，讨论了地点和集合时间。\n\n【约定与后续】\n周六上午九点在地铁口集合，具体路线待确认。",

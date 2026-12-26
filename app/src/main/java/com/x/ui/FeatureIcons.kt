@@ -1,9 +1,16 @@
 package com.x.ui
 
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.x.feature.FeatureSpec
 
 /** 功能入口、搜索结果与详情主开关的图标。 */
-internal fun FeatureUi.listIcon(): ImageVector = when (id) {
+internal fun FeatureUi.listIcon(): ImageVector = featureIcon(id, group)
+
+/** 功能定义的图标，模块助手设置页的功能开关与设置页保持一致。 */
+internal fun FeatureSpec.icon(): ImageVector =
+        featureIcon(id, runCatching { FeatureGroup.valueOf(group) }.getOrDefault(FeatureGroup.OTHER))
+
+private fun featureIcon(id: String, group: FeatureGroup): ImageVector = when (id) {
     "anti_revoke", "qq_anti_recall" -> XIcons.Shield
     "message_time", "qq_message_time" -> XIcons.Clock
     "repeat_message", "qq_repeat" -> XIcons.Repeat
@@ -22,6 +29,7 @@ internal fun FeatureUi.listIcon(): ImageVector = when (id) {
     "fake_sns_like" -> XIcons.Heart
     "fake_sns_comment" -> XIcons.Messages
     "fake_sns_forward" -> XIcons.Forward
+    "sec_msg" -> XIcons.Lock
     "mini_program_splash_ads", "qq_splash_ad" -> XIcons.Clear
     "mini_program_video_ads" -> XIcons.Video
     "mini_program_embedded_ads" -> XIcons.GridView

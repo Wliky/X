@@ -28,6 +28,15 @@ class MessageTimeEditLogicTest {
     }
 
     @Test
+    fun nativeTimeItemRequiresVisibleNonBlankTextView() {
+        assertTrue(MessageTimeEditLogic.hasNativeTime(android.view.View.VISIBLE, "星期一 08:05"))
+        assertFalse(MessageTimeEditLogic.hasNativeTime(android.view.View.GONE, "星期一 08:05"))
+        assertFalse(MessageTimeEditLogic.hasNativeTime(android.view.View.INVISIBLE, "星期一 08:05"))
+        assertFalse(MessageTimeEditLogic.hasNativeTime(android.view.View.VISIBLE, null))
+        assertFalse(MessageTimeEditLogic.hasNativeTime(android.view.View.VISIBLE, "  "))
+    }
+
+    @Test
     fun matchesAccountAndMessageIdentity() {
         val entry = MessageTimeOverride("wxid_me", 7L, "p2:00", "wxid_test", 1_700_000_000L, 1_800_000_000_000L)
         assertTrue(MessageTimeEditLogic.matches(entry, "wxid_me", info()))

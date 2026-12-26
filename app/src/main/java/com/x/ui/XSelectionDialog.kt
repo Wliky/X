@@ -139,6 +139,15 @@ internal fun selectionChoices(
     return selected + unselected
 }
 
+/** 多选打开时把已选项排在前面，其余保持原顺序。 */
+internal fun selectedFirstChoices(
+        choices: List<XChoiceOverlay.Choice>, selected: Set<String>
+): List<XChoiceOverlay.Choice> {
+    val options = choices.distinctBy { it.id }
+    val (chosen, rest) = options.partition { it.id in selected }
+    return chosen + rest
+}
+
 internal fun filterChoices(
         choices: List<XChoiceOverlay.Choice>, query: String, category: String
 ): List<XChoiceOverlay.Choice> {

@@ -5,6 +5,7 @@ import android.content.Intent
 import com.x.config.ConfigSource
 import com.x.config.XConfig
 import com.x.core.XLog
+import com.x.diagnostics.FeatureCapability
 import com.x.diagnostics.XDiagnostics
 import com.x.feature.Feature
 import com.x.feature.FeatureContext
@@ -33,24 +34,24 @@ class ProfileIdFeature : Feature {
     override fun install(context: FeatureContext) {
         config = context.config
         diagnostics = context.diagnostics
-        hookPage(context, false)
-        hookPage(context, true)
-        XLog.i(TAG, "资料页原始 ID 已接管")
+        val contact = hookPage(context, false)
+        val chatroom = hookPage(context, true)
+        if (contact && chatroom) {
+            FeatureCapability.clearRuntime(spec.id, "资料页入口")
+        } else if (contact || chatroom) {
+            FeatureCapability.runtimeFailure(spec.id, "资料页入口部分未接管")
+        } else {
+            FeatureCapability.runtimeFailure(spec.id, "资料页入口未命中", required = true)
+        }
+        XLog.d(TAG, "资料页原始 ID 已接管")
     }
 
-    private fun hookPage(context: FeatureContext, chatroom: Boolean) {
-        val initId = if (chatroom) "profile_chatroom_init" else "profile_contact_init"
-        val clickId = if (chatroom) "profile_chatroom_click" else "profile_contact_click"
-        val initView = requireNotNull(
-                if (chatroom) context.target("profile_chatroom_init")
-                else context.target("profile_contact_init")
-        ) { "资料页初始化目标未解析：$initId" }
-        val click = requireNotNull(
-                if (chatroom) context.target("profile_chatroom_click")
-                else context.target("profile_contact_click")
-        ) { "资料页点击目标未解析：$clickId" }
-        val preferenceClass = click.parameterTypes.getOrNull(1)
-                ?: throw IllegalStateException("资料页点击目标缺少 Preference 参数：$clickId")
+    private fun hookPage(context: FeatureContext, chatroom: Boolean): Boolean {
+        val initView = (if (chatroom) context.target("profile_chatroom_init")
+        else context.target("profile_contact_init")) ?: return false
+        val click = (if (chatroom) context.target("profile_chatroom_click")
+        else context.target("profile_contact_click")) ?: return false
+        val preferenceClass = click.parameterTypes.getOrNull(1) ?: return false
         val suffix = if (chatroom) "chatroom" else "contact"
         val id = spec.id
         context.hooks.hook(
@@ -69,6 +70,7 @@ class ProfileIdFeature : Feature {
                         }
                     } catch (t: Throwable) {
                         XLog.w(TAG, "资料页 ID 入口插入失败：${t.message}")
+                        FeatureCapability.runtimeFailure(id, "资料页 ID 入口插入失败")
                     }
                     result
                 },
@@ -93,6 +95,7 @@ class ProfileIdFeature : Feature {
                 },
                 "x.profile_id.$suffix.click"
         )
+        return true
     }
 
     private fun inject(activity: Activity, chatroom: Boolean, preferenceClass: Class<*>) {
@@ -115,6 +118,7 @@ class ProfileIdFeature : Feature {
             ProfileRows.reportIssue(null, diagnostics, spec.id, "取页面")
             return
         }
+        FeatureCapability.clearRuntime(spec.id, "资料页 ID 入口插入失败")
         if (ProfileRows.find(screen, ProfileRows.PROFILE_ID_KEY) != null) {
             ProfileRows.clearIssue(diagnostics, spec.id)
             ProfileRows.order(screen)

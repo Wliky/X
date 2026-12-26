@@ -14,9 +14,9 @@ class FeatureRegistryTest {
 
     @Test
     fun `每个宿主的清单数量固定`() {
-        assertEquals(48, WeChatFeatures.all.size)
+        assertEquals(49, WeChatFeatures.all.size)
         assertEquals(6, FeatureRegistry.of(FeatureRegistry.QQ).size)
-        assertEquals(54, FeatureRegistry.all.size)
+        assertEquals(55, FeatureRegistry.all.size)
     }
 
     @Test
@@ -91,7 +91,8 @@ class FeatureRegistryTest {
     fun `伪互动通讯录沿用共享读取能力且不阻断随机模式`() {
         for (feature in listOf(WeChatFeatures.FAKE_SNS_LIKE, WeChatFeatures.FAKE_SNS_COMMENT)) {
             assertEquals(listOf("sns_menu_create", "sns_delete"), feature.requiredTargets)
-            assertEquals(setOf("message_identity", "ai_contact_exclusions", "ai_contact_invisible", "display_name"),
+            assertEquals(setOf("message_identity", "ai_contact_exclusions", "ai_contact_invisible",
+                    "display_name", "sns_like_tuple"),
                     feature.optionalTargets.toSet())
         }
     }

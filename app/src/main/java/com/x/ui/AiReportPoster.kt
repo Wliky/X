@@ -336,12 +336,12 @@ internal object AiReportPoster {
                 val right = (CX + content - 14).toFloat()
                 val count = topic.count?.let { "$it 条" }
                 val countWidth = if (count == null) 0f else pen.width(count, 12f, true)
-                if (count != null) pen.mid(count, right, center, 12f, pen.colors.secondary, true, Paint.Align.RIGHT)
+                if (count != null) pen.mid(count, right, center, 12f, pen.colors.text, true, Paint.Align.RIGHT)
                 val summaryX = nameX + nameWidth + 10f
                 val summaryRight = right - countWidth - 12f
                 if (topic.summary.isNotBlank() && summaryRight > summaryX) {
                     pen.mid(pen.ellipsize(topic.summary, 12.5f, summaryRight - summaryX), summaryX, center, 12.5f,
-                            pen.colors.secondary)
+                            pen.colors.text)
                 }
             }
         }

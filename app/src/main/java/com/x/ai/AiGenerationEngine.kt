@@ -32,9 +32,6 @@ internal class AiGenerationEngine(
     }
 
     /** 生图按协议选择 Responses image_generation 或 OpenAI 兼容图片端点。 */
-    fun generateImage(session: Session, call: AiCall, prompt: String, size: String = "1024x1024",
-                       verify: () -> Unit = {}): ByteArray = generateImages(session, call, prompt, size, verify).first()
-
     fun generateImages(session: Session, call: AiCall, prompt: String, size: String = "1024x1024",
                        verify: () -> Unit = {}): List<ByteArray> {
         verify()

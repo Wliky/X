@@ -3,6 +3,8 @@ package com.x.feature.wechat
 import com.x.compat.PreparedForward
 import com.x.compat.PreparedImage
 import com.x.compat.SnsNativeForwardResult
+import com.x.compat.SnsSnapshot
+import com.x.ui.SnsFakeOverlay
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -225,9 +227,49 @@ class SnsForwardPlanTest {
         assertFalse(install.contains("error("))
         assertFalse(install.contains("check("))
         val runtime = java.io.File(root, "feature/wechat/SnsForwardFeature.kt").readText()
-        val editor = runtime.substringAfter("} else {\n                            access.startEditor")
+        val editor = runtime.substringAfter("} else {\n                            val editorWithMedia")
             .substringBefore("} catch")
         assertFalse(editor.contains("SnsNativeForward.requireReady"))
+    }
+
+    @Test fun `卡片转发先弹模块前置转发再进入原生入口`() {
+        val root = listOf(java.io.File("src/main/java/com/x"), java.io.File("app/src/main/java/com/x"))
+            .first { it.isDirectory }
+        val runtime = java.io.File(root, "feature/wechat/SnsForwardFeature.kt").readText()
+        val open = runtime.substringAfter("fun open(").substringBefore("private fun cardNote")
+        assertTrue(open.contains("SnsFakeOverlay.showForward"))
+        assertTrue(open.contains("card = isCard"))
+        assertTrue(open.contains("if (isCard) {"))
+        assertTrue(open.contains("openCard(activity, access, snapshot, destination, scope)"))
+        assertTrue(open.indexOf("SnsFakeOverlay.showForward") < open.indexOf("openCard(activity, access, snapshot, destination, scope)"))
+        assertTrue(runtime.contains("destination == SnsFakeOverlay.ForwardTarget.MOMENTS"))
+        assertTrue(runtime.contains("access.startLinkCardEditor(activity, snapshot)"))
+        assertTrue(runtime.contains("access.startMusicCardEditor(activity, snapshot)"))
+        assertTrue(runtime.contains("access.startFinderCardEditor(activity, snapshot)"))
+        assertTrue(runtime.contains("access.cardForwardExtras(snapshot)"))
+        val overlay = java.io.File(root, "ui/SnsFakeOverlay.kt").readText()
+        val dialog = overlay.substringAfter("private fun ForwardDialog").substringBefore("private fun ClearForm")
+        assertTrue(dialog.contains("content.card || scope in scopes"))
+        assertTrue(dialog.contains("if (content.card) onForward(scope ?: ForwardScope.TEXT, target)"))
+        assertFalse(dialog.contains("if (canForward && !content.card)"))
+        assertTrue(dialog.contains("if (scopes.isNotEmpty())"))
+        assertTrue(dialog.contains("ForwardTarget.MOMENTS"))
+        assertTrue(dialog.indexOf("if (scopes.isNotEmpty())") < dialog.indexOf("转发去向"))
+    }
+
+    @Test fun `卡片动态不能进入原生聊天转发`() {
+        for (type in SnsSnapshot.CARD_TYPES) {
+            val snapshot = SnsSnapshot("sns-card", "正文", type, emptyList(), nativeContentObj = Any())
+            assertTrue(snapshot.isCard)
+            assertFalse("type=$type", forwardUsesNativeChat(SnsFakeOverlay.ForwardTarget.CHAT, snapshot))
+            assertFalse("type=$type", forwardUsesNativeChat(SnsFakeOverlay.ForwardTarget.MOMENTS, snapshot))
+        }
+        for (type in listOf(SnsSnapshot.IMAGE, SnsSnapshot.LIVE_PHOTO, SnsSnapshot.VIDEO, SnsSnapshot.VIDEO_ALT)) {
+            val snapshot = SnsSnapshot("sns-media", "正文", type, emptyList())
+            assertFalse(snapshot.isCard)
+            assertTrue("type=$type", forwardUsesNativeChat(SnsFakeOverlay.ForwardTarget.CHAT, snapshot))
+            assertFalse("type=$type", forwardUsesNativeChat(SnsFakeOverlay.ForwardTarget.MOMENTS, snapshot))
+        }
     }
 
     private fun live(image: String, video: String) = PreparedImage(image, video,

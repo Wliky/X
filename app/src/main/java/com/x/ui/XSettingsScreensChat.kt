@@ -217,7 +217,7 @@ internal fun MessageTimeDetailScreen(
             XSwitchRow(
                     title = feature.title,
                     icon = feature.listIcon(),
-                    summary = "跟随头像显示，保留原生时间",
+                    summary = "随头像显示自定义时间",
                     checked = enabled,
                     enabled = available,
                     onCheckedChange = { enabled = it }
@@ -600,6 +600,52 @@ internal fun AutoOriginalImageDetailScreen(
                     checked = view,
                     enabled = available && enabled,
                     onCheckedChange = { view = it }
+            )
+        }
+        featureFooter(feature)
+    }
+}
+
+@Composable
+internal fun SecMsgDetailScreen(
+        chat: ChatUi,
+        feature: FeatureUi,
+        onToggleFeature: (String, Boolean) -> Unit,
+        onUpdateFlag: (String, Boolean) -> Unit,
+        scrollBehavior: ScrollBehavior,
+        topInset: Dp,
+        contentBottomPadding: Dp
+) {
+    val available = feature.switchEnabled
+    val master = feature.enabled
+    XPage(scrollBehavior, topInset = topInset, contentBottomPadding = contentBottomPadding) {
+        unavailableNotice(feature, "未找到安全消息相关接口。")
+        group(title = "开关") {
+            XSwitchRow(
+                    title = "安全消息",
+                    icon = feature.listIcon(),
+                    summary = "发送与反安全消息总开关",
+                    checked = master,
+                    enabled = available,
+                    onCheckedChange = { onToggleFeature(feature.id, it) }
+            )
+        }
+        group(title = "子开关") {
+            XSwitchRow(
+                    title = "发送安全消息",
+                    icon = XIcons.Send,
+                    summary = "发送文本自动带安全标记",
+                    checked = chat.secMsgSendEnabled,
+                    enabled = available && master,
+                    onCheckedChange = { onUpdateFlag(XSettings.KEY_SEC_MSG_SEND, it) }
+            )
+            XSwitchRow(
+                    title = "反安全消息",
+                    icon = XIcons.Shield,
+                    summary = "本机长按显示完整菜单",
+                    checked = chat.secMsgAntiEnabled,
+                    enabled = available && master,
+                    onCheckedChange = { onUpdateFlag(XSettings.KEY_SEC_MSG_ANTI, it) }
             )
         }
         featureFooter(feature)

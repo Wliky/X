@@ -119,8 +119,8 @@ class PaymentBehaviorTest {
         assertFalse(PaymentPolicy.acceptsCard(3, 1, PaymentKind.RED_PACKET, true))
     }
 
-    @Test fun `自己红包默认关闭且私聊群聊都要求显式开启`() {
-        assertFalse(PaymentPolicy.grabSelf(FakeConfig()))
+    @Test fun `自己红包默认开启且私聊群聊都要求显式开启`() {
+        assertTrue(PaymentPolicy.grabSelf(FakeConfig()))
         for (talker in listOf("friend", "group@chatroom")) {
             val message = packetMessage(talker, 1, sender = "recipient")
             assertNull(RedPacketMessageParser.parse(message))

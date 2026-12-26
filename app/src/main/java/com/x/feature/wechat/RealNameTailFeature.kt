@@ -22,6 +22,9 @@ private const val TAG = "X/RealNameTail"
 /** 实名缓存所在的数据分区。 */
 internal const val REAL_NAME_NAMESPACE = "x_real_name_tail"
 
+/** 自动补查未查到冷却所在的数据分区。 */
+internal const val REAL_NAME_TAIL_STATE_NAMESPACE = "x_real_name_tail_state"
+
 /** 一次查询最多等这么久，超时按失败提示。 */
 private const val QUERY_TIMEOUT_MS = 15_000L
 
@@ -34,6 +37,7 @@ class RealNameTailFeature : Feature {
     private var config: ConfigSource? = null
     private var diagnostics: SharedPreferences? = null
     private var cache: SharedPreferences? = null
+    private var state: SharedPreferences? = null
     private var query: RealNameQuery? = null
     @Volatile
     private var scheduler: RealNameTailScheduler? = null
@@ -48,6 +52,7 @@ class RealNameTailFeature : Feature {
         config = context.config
         diagnostics = context.diagnostics
         cache = context.dataPreferences(REAL_NAME_NAMESPACE)
+        state = context.dataPreferences(REAL_NAME_TAIL_STATE_NAMESPACE)
         if (!context.isMainProcess) return
         selfWxid = runCatching { VoiceHostSend(context).account() }.getOrDefault("")
         val initView = requireNotNull(context.target("profile_contact_init")) {
@@ -116,7 +121,7 @@ class RealNameTailFeature : Feature {
                 },
                 "x.real_name_tail.click"
         )
-        XLog.i(TAG, "实名校验已接管，队列就绪：${WeChatNetQueue.ready()}")
+        XLog.d(TAG, "实名校验已接管，队列就绪：${WeChatNetQueue.ready()}")
     }
 
     /** 群消息观察不可用时仍保留资料页查询及昵称缓存展示。 */
@@ -162,11 +167,12 @@ class RealNameTailFeature : Feature {
         if (!groupNicknameEnabled() || scheduler != null) return
         val realName = query ?: return
         scheduler = RealNameTailScheduler(
-                realName,
+                realName::query,
                 cache,
                 { selfWxid },
                 ::groupNicknameEnabled,
-                { wxid -> renderer?.applyForSender(wxid) }
+                { wxid -> renderer?.applyForSender(wxid) },
+                state = state
         )
     }
 
@@ -183,17 +189,14 @@ class RealNameTailFeature : Feature {
         query?.cancelAll()
     }
 
-    /** 入站群消息才触发自动补查；缓存已有值时只刷新已渲染的昵称。 */
+    /** 入站群消息才触发自动补查；缓存已有值时由绑定流程直接展示。 */
     private fun onInserted(info: ChatBinding.MessageInfo) {
         if (!groupNicknameEnabled()) return
         if (info.isSend == 1 || !info.isRoom) return
         val room = info.talker ?: return
         val sender = info.sender?.takeIf { it.isNotBlank() } ?: return
         if (sender == selfWxid) return
-        if (cachedName(sender).isNotEmpty()) {
-            renderer?.applyForSender(sender)
-            return
-        }
+        if (cachedName(sender).isNotEmpty()) return
         val current = scheduler
         if (current != null) {
             current.onMessage(room, sender)

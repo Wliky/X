@@ -4,6 +4,7 @@ import com.x.config.ConfigSource
 import com.x.config.XConfig
 import com.x.core.MethodDescriptor
 import com.x.core.XLog
+import com.x.diagnostics.FeatureCapability
 import com.x.diagnostics.XDiagnostics
 import com.x.feature.Feature
 import com.x.feature.FeatureContext
@@ -29,6 +30,8 @@ class MiniProgramSplashAdsFeature : Feature {
         var installed = 0
         installed += hookGate(context, gates)
         installed += hookRequest(context, requests)
+        if (installed > 0) FeatureCapability.clearRuntime(spec.id, "开屏广告")
+        else FeatureCapability.runtimeFailure(spec.id, "开屏广告钩子未安装", required = true)
         XLog.i(TAG, "小程序开屏广告接管 $installed 个钩子")
     }
 
@@ -36,6 +39,7 @@ class MiniProgramSplashAdsFeature : Feature {
     private fun hookGate(context: FeatureContext, gates: List<Method>): Int {
         if (gates.isEmpty()) {
             XLog.w(TAG, "开屏广告判定未命中")
+            FeatureCapability.runtimeFailure(spec.id, "开屏广告判定未命中")
             return 0
         }
         val config = context.config
@@ -78,6 +82,7 @@ class MiniProgramSplashAdsFeature : Feature {
     private fun hookRequest(context: FeatureContext, requests: List<Method>): Int {
         if (requests.isEmpty()) {
             XLog.w(TAG, "开屏广告请求未命中")
+            FeatureCapability.runtimeFailure(spec.id, "开屏广告请求未命中")
             return 0
         }
         val config = context.config

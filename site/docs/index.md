@@ -4,7 +4,7 @@ layout: home
 hero:
   name: X
   text: 微信 / QQ 增强模块
-  tagline: 基于 LSPosed 的宿主增强 · 54 项功能 · 内置规则随 APK 发版
+  tagline: 基于 LSPosed 的宿主增强 · 55 项功能 · 内置规则随 APK 发版
   image:
     src: /logo.png
     alt: X
@@ -22,9 +22,9 @@ hero:
 features:
   - icon: 💬
     title: 聊天增强
-    details: 防撤回、消息时间、消息小尾巴、长按复读、修改消息时间、不显示正在输入和移除转发限制，逐项独立开关。
+    details: 防撤回、消息时间、消息小尾巴、长按复读、修改消息时间、不显示正在输入、安全消息和移除转发限制，逐项独立开关。
     link: /guide/features#chat
-    linkText: 7 项
+    linkText: 8 项
   - icon: 🎙️
     title: 语音与图片
     details: 语音转发保存、保存表情、语音时长、通话限制与自动原图。
@@ -57,7 +57,7 @@ features:
     linkText: 4 项
   - icon: 🎯
     title: 版本适配
-    details: 运行时用 DexKit 定位锚点；当前微信 3220 与 3240 的 149 项离线候选检查通过，运行时与功能验收单独记录。
+    details: 运行时用 DexKit 定位锚点；当前微信 3220 与 3240 的 158 项离线候选检查通过，运行时与功能验收单独记录。
     link: /guide/compat
     linkText: 适配详情
 ---
@@ -72,16 +72,16 @@ X 是一个运行在 LSPosed 框架下的宿主增强模块，作用域为微信
 
 | 项目 | 值 |
 | --- | --- |
-| 源码版本 | <Badge text="2.6.0" type="tip" /> `versionCode 260` |
-| 规则版本 | 微信 `115` · QQ `16` |
-| 支持范围 | 微信 48 项 · QQ 6 项（共 54 项） |
+| 源码版本 | <Badge text="2.7.0" type="tip" /> `versionCode 270` |
+| 规则版本 | 微信 `125` · QQ `16` |
+| 支持范围 | 微信 49 项 · QQ 6 项（共 55 项） |
 | 安装包 | [Releases](https://github.com/Wliky/X/releases) |
 
 ## 功能分布
 
 | 分组 | 微信 | QQ | 说明 |
 | --- | --- | --- | --- |
-| 聊天消息 | 7 | 3 | 防撤回、消息时间、消息小尾巴、编辑与复读 |
+| 聊天消息 | 8 | 3 | 防撤回、消息时间、消息小尾巴、编辑复读与安全消息 |
 | 语音与图片 | 5 | — | 语音转发、时长、表情与原图 |
 | 朋友圈 | 6 | — | 防删除、底部详情、伪集赞评论、小尾巴与转发 |
 | 广告处理 | 6 | 1 | 朋友圈、小程序、公众号广告；QQ 闪屏广告 |
@@ -136,5 +136,5 @@ X 是一个运行在 LSPosed 框架下的宿主增强模块，作用域为微信
 ## 开始使用
 
 1. [安装与启用](/guide/install) —— 从安装 APK 到重启宿主的完整步骤
-2. [功能清单](/guide/features) —— 54 项功能逐条说明
+2. [功能清单](/guide/features) —— 55 项功能逐条说明
 3. [版本适配](/guide/compat) —— 当前支持的宿主版本与规则状态

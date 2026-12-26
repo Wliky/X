@@ -98,4 +98,24 @@ class ApiCallTest {
             assertEquals(1, requests.get())
         } finally { server.stop(0); directory.deleteRecursively() }
     }
+
+    @Test fun plainTextResultHidesSecretParameters() {
+        val server = server()
+        server.createContext("/echo") { exchange ->
+            val body = "token=secret-123 hello".toByteArray()
+            exchange.responseHeaders.add("Content-Type", "text/plain; charset=utf-8")
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        val directory = Files.createTempDirectory("x-api-mask-").toFile()
+        server.start()
+        try {
+            val profile = ApiProfile(address = server.url("/echo"),
+                    parameters = listOf(ApiParameter(name = "key", value = "secret-123", secret = true)))
+            val text = ApiCall().result(profile, emptyMap(), directory)
+            assertEquals(ApiKind.TEXT, text.kind)
+            assertEquals("token=[已隐藏] hello", text.text)
+            assertFalse(text.file.readText().contains("secret-123"))
+        } finally { server.stop(0); directory.deleteRecursively() }
+    }
 }

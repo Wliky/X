@@ -648,11 +648,16 @@ object XDiagnostics {
                                 .putLong(lastSeenKey(counter.id), System.currentTimeMillis())
                     }
                     val previousState = current.getString(stateKey(counter.id), null)
+                    val installationIssue = current.getString(installationKey(counter.id), null)
                     val state = when {
                         counter.failures != null && !counter.service -> HealthState.ERROR.name
-                        counter.hits != null ->
-                            if (previousState in setOf(HealthState.ERROR.name, HealthState.PARTIAL.name, HealthState.DEFERRED.name)) previousState!!
-                            else HealthState.TRIGGERED.name
+                        counter.hits != null -> when {
+                            previousState == HealthState.PARTIAL.name || previousState == HealthState.DEFERRED.name ->
+                                previousState
+                            previousState == HealthState.ERROR.name && !installationIssue.isNullOrEmpty() ->
+                                previousState
+                            else -> HealthState.TRIGGERED.name
+                        }
                         else -> null
                     }
                     val activeState = state.takeUnless { counter.disabled }

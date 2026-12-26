@@ -8,6 +8,7 @@ import com.x.config.XConfig
 import com.x.config.XSettings
 import com.x.core.Reflect
 import com.x.core.XLog
+import com.x.diagnostics.FeatureCapability
 import com.x.diagnostics.XDiagnostics
 import com.x.feature.Feature
 import com.x.feature.FeatureContext
@@ -33,16 +34,19 @@ class GameEmojiFeature : Feature {
                 "com.tencent.mm.storage.emotion.EmojiInfo", context.loader)
         if (emojiClass == null) {
             XLog.w(TAG, "未找到 EmojiInfo，功能不可用")
+            FeatureCapability.runtimeFailure(spec.id, "表情信息类未命中", required = true)
             return
         }
         val fields = GameEmojiLogic.resolveFields(emojiClass)
         if (fields == null) {
             XLog.w(TAG, "EmojiInfo 字段不完整，功能不可用")
+            FeatureCapability.runtimeFailure(spec.id, "表情信息类字段不完整", required = true)
             return
         }
         val sends = context.targetList("game_emoji_send")
         if (sends.isEmpty()) {
             XLog.w(TAG, "表情发送入口未命中，功能不可用")
+            FeatureCapability.runtimeFailure(spec.id, "表情发送入口未命中", required = true)
             return
         }
         val config = context.config
@@ -65,6 +69,8 @@ class GameEmojiFeature : Feature {
             }
             if (handle != null) installed++
         }
+        if (installed > 0) FeatureCapability.clearRuntime(spec.id, "表情")
+        else FeatureCapability.runtimeFailure(spec.id, "表情发送钩子安装失败", required = true)
         XLog.i(TAG, "表情发送接管 $installed/${sends.size} 个")
     }
 }
@@ -160,7 +166,7 @@ object GameEmojiLogic {
             }
             return chain.proceed()
         }
-        XLog.i(TAG, "进入发送前选择：$type (" + send.name + ")")
+        XLog.i(TAG, "进入发送前选择：type=$type 方法=${send.name}")
         askThenSend(send, chain.getThisObject(), args, emoji, type, fields, diagnostics, id)
         return null
     }
@@ -238,7 +244,7 @@ object GameEmojiLogic {
         REPLAY_VALUE.set(if (value > 0) value else null)
         try {
             if (value > 0 && !applyResult(emoji, type, value, fields)) {
-                XLog.w(TAG, "改写游戏表情结果失败：$type：$value")
+                XLog.w(TAG, "改写游戏表情结果失败：type=$type 值=$value")
             }
             send.invoke(self, *args)
             XDiagnostics.hit(diagnostics, id)
@@ -263,7 +269,7 @@ object GameEmojiLogic {
         if (applyResult(emoji, type, value, fields)) {
             XDiagnostics.hit(diagnostics, id)
         } else {
-            XLog.w(TAG, "改写游戏表情结果失败：$type：$value")
+            XLog.w(TAG, "改写游戏表情结果失败：type=$type 值=$value")
         }
     }
 

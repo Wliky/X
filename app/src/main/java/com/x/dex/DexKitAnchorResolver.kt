@@ -43,7 +43,7 @@ class DexKitAnchorResolver(
     private val queries = DexKitQueries(::obtainBridge,
             { rules.filter { recheck || !hasCachedValue(it) } }) { id, cost, count ->
         if (cost >= 100L || id.startsWith("batch_")) {
-            XLog.i("X/Dex", "DexKit 查询 $id: ${cost}ms 候选=$count")
+            XLog.i("X/Dex", "DexKit 查询：id=$id 耗时=${cost}ms 候选=$count")
         }
     }
 

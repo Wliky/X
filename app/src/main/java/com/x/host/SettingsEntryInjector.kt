@@ -19,6 +19,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
 import com.x.core.XLog
+import com.x.diagnostics.FeatureCapability
 import com.x.hook.HookManager
 import com.x.ui.ModuleIconDrawable
 import com.x.ui.SettingsOverlay
@@ -93,7 +94,8 @@ object SettingsEntryInjector {
      *
      * [settingsClasses] 为宿主的设置页类名，[suffix] 为自动探测后缀；
      * [launcherClass] 是需要额外接管返回键的主界面类，宿主没有这类页面时传 null；
-     * [settingsFragments] 为用 Fragment 承载设置页的类名，非空时装 Fragment 生命周期钩子。
+     * [settingsFragments] 为用 Fragment 承载设置页的类名，非空时装 Fragment 生命周期钩子；
+     * [featureId] 用于记录宿主接口缺失的运行期原因，为 null 时只记日志。
      */
     fun install(
             hooks: HookManager,
@@ -102,7 +104,8 @@ object SettingsEntryInjector {
             settingsClasses: Array<String> = WECHAT_SETTINGS_UI,
             suffix: String = "SettingsUI",
             launcherClass: String? = WECHAT_LAUNCHER,
-            settingsFragments: Array<String> = emptyArray()
+            settingsFragments: Array<String> = emptyArray(),
+            featureId: String? = null
     ) {
         if (installedFor === hooks) {
             XLog.i(TAG, "设置页入口已在当前钩子上，跳过重复安装")
@@ -136,6 +139,14 @@ object SettingsEntryInjector {
                 "入口图标: 内置矢量图标（与加号菜单同款）模块=${apkPath?.substringAfterLast('/') ?: "-"}"
         )
         val settingsUi = loadSettingsUi(loader)
+        if (featureId != null) {
+            if (settingsUi == null) {
+                XLog.w(TAG, "设置页类未找到，入口不可用")
+                FeatureCapability.runtimeFailure(featureId, "设置页类未找到", required = true)
+            } else {
+                FeatureCapability.clearRuntime(featureId, "设置页类")
+            }
+        }
         XLog.i(TAG, "设置页类：${settingsUi?.name ?: "自动探测"}")
 
         val sync: (Activity) -> Unit = { activity ->
@@ -148,8 +159,8 @@ object SettingsEntryInjector {
         XActivity.observe(hooks, onCreated = sync, onResumed = sync)
 
         installBackKeyHook(hooks)
-        if (launcherClass != null) installLauncherBackKeyHook(hooks, loader, launcherClass)
-        if (settingsFragments.isNotEmpty()) installFragmentHooks(hooks, loader)
+        if (launcherClass != null) installLauncherBackKeyHook(hooks, loader, launcherClass, featureId)
+        if (settingsFragments.isNotEmpty()) installFragmentHooks(hooks, loader, featureId)
         // 安装晚于页面打开时，onCreate/onResume 都已经过去，不补一次就要等用户退出再进来。
         val current = XActivity.current()
         if (current != null) {
@@ -162,21 +173,31 @@ object SettingsEntryInjector {
     }
 
     /** Fragment 承载的设置页：进入时挂入口，离开时摘掉，避免入口留在同容器的其他页面上。 */
-    private fun installFragmentHooks(hooks: HookManager, loader: ClassLoader) {
+    private fun installFragmentHooks(hooks: HookManager, loader: ClassLoader, featureId: String?) {
         val fragment = try {
             Class.forName("androidx.fragment.app.Fragment", false, loader)
         } catch (t: Throwable) {
             XLog.w(TAG, "找不到 Fragment 基类：${t.message}")
+            if (featureId != null) FeatureCapability.runtimeFailure(featureId, "设置页 Fragment 钩子未安装", required = true)
             return
         }
         val getActivity = try {
             fragment.getMethod("getActivity")
         } catch (t: Throwable) {
             XLog.w(TAG, "找不到 Fragment#getActivity: ${t.message}")
+            if (featureId != null) FeatureCapability.runtimeFailure(featureId, "设置页 Fragment 钩子未安装", required = true)
             return
         }
-        val isHidden = fragment.getMethod("isHidden")
-        val isResumed = fragment.getMethod("isResumed")
+        val isHidden: Method
+        val isResumed: Method
+        try {
+            isHidden = fragment.getMethod("isHidden")
+            isResumed = fragment.getMethod("isResumed")
+        } catch (t: Throwable) {
+            XLog.w(TAG, "找不到 Fragment#isHidden 或 isResumed: ${t.message}")
+            if (featureId != null) FeatureCapability.runtimeFailure(featureId, "设置页 Fragment 钩子未安装", required = true)
+            return
+        }
         fun activityOf(instance: Any): Activity? = getActivity.invoke(instance) as? Activity
         fun resync(activity: Activity) {
             activity.window?.decorView?.post {
@@ -234,8 +255,10 @@ object SettingsEntryInjector {
                 }
                 result
             }, "x.settings_entry.fragment.hidden")
+            if (featureId != null) FeatureCapability.clearRuntime(featureId, "设置页 Fragment")
         } catch (t: Throwable) {
             XLog.e(TAG, "安装 Fragment 生命周期钩子失败", t)
+            if (featureId != null) FeatureCapability.runtimeFailure(featureId, "设置页 Fragment 钩子未安装", required = true)
         }
     }
 
@@ -257,7 +280,7 @@ object SettingsEntryInjector {
         }
     }
 
-    private fun installLauncherBackKeyHook(hooks: HookManager, loader: ClassLoader, className: String) {
+    private fun installLauncherBackKeyHook(hooks: HookManager, loader: ClassLoader, className: String, featureId: String?) {
         try {
             val launcher = Class.forName(className, false, loader)
             val dispatch = launcher.getDeclaredMethod("dispatchKeyEvent", KeyEvent::class.java)
@@ -280,8 +303,10 @@ object SettingsEntryInjector {
                     chain.proceed()
                 }
             }, "x.menu.back.launcher.pressed")
+            if (featureId != null) FeatureCapability.clearRuntime(featureId, "主界面返回键")
         } catch (t: Throwable) {
             XLog.w(TAG, "安装 LauncherUI 返回键钩子失败：${t.message}")
+            if (featureId != null) FeatureCapability.runtimeFailure(featureId, "主界面返回键钩子未安装")
         }
     }
 

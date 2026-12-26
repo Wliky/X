@@ -2,6 +2,8 @@ package com.x.adapt.wechat
 
 import com.x.adapt.TargetReport
 import com.x.core.Reflect
+import java.lang.reflect.Method
+import java.lang.reflect.Modifier
 
 /**
  * 微信宿主里只能按名字定位的混淆符号。
@@ -117,6 +119,12 @@ object WeChatSymbols {
     /** 文件系统服务。 */
     val VFS_SERVICE get() = name("ep3.u0")
 
+    /** 宿主插件服务提供者是否可用。 */
+    fun pluginServiceAvailable(loader: ClassLoader): Boolean {
+        val provider = Reflect.classOf(name("fi5.n0"), loader) ?: return false
+        return Reflect.methodUp(provider, "c", Class::class.java)?.let(Reflect::isStatic) == true
+    }
+
     /** 宿主插件服务实例。 */
     internal fun pluginService(loader: ClassLoader, type: Class<*>): Any? {
         val provider = Reflect.classOf(name("fi5.n0"), loader) ?: return null
@@ -157,7 +165,22 @@ object WeChatSymbols {
      * 同名类在相邻版本里可能被换成内容完全不同的类，只判断类是否存在会把这种
      * 情况算成命中，因此额外核对一个成员的方法名与参数个数。
      */
-    private class Probe(val member: String, val params: Int)
+    /** 表情解码器方法：单参 EmojiInfo 或双参 IEmojiInfo+boolean，返回字节数组。 */
+    internal fun isEmojiDecoderMethod(method: Method): Boolean {
+        if (Modifier.isStatic(method.modifiers) || method.returnType != ByteArray::class.java) return false
+        val params = method.parameterTypes
+        val first = params.firstOrNull() ?: return false
+        if (!first.name.contains("EmojiInfo")) return false
+        return params.size == 1 || params.size == 2 && params[1] == java.lang.Boolean.TYPE
+    }
+
+    private class Probe(
+            val member: String,
+            val params: Int,
+            val check: ((Class<*>) -> Boolean)? = null
+    ) {
+        constructor(check: (Class<*>) -> Boolean) : this("", -1, check)
+    }
 
     private class Entry(
             val id: String,
@@ -170,7 +193,8 @@ object WeChatSymbols {
             Entry("wechat_symbol_message_service", "消息服务", "com.tencent.mm.plugin.messenger.foundation.h2"),
             Entry("wechat_symbol_service_locator", "服务定位表", "zp0.j1", Probe("b", 0)),
             Entry("wechat_symbol_message_entity", "消息实体", "com.tencent.mm.storage.f9", Probe("getType", 0)),
-            Entry("wechat_symbol_emoji_decoder", "表情解码器", "jr.a"),
+            Entry("wechat_symbol_emoji_decoder", "表情解码器", "jr.a",
+                    Probe { type -> type.declaredMethods.any(::isEmojiDecoderMethod) }),
             Entry("wechat_symbol_quote_sender", "引用发送入口", "com.tencent.mm.pluginsdk.model.app.k0"),
             Entry("wechat_symbol_voice_info", "语音信息工具", "q71.e1"),
             Entry("wechat_symbol_voice_scene", "语音发送场景", "q71.o"),
@@ -206,10 +230,13 @@ object WeChatSymbols {
         }
     }
 
-    private fun hasMember(type: Class<*>, probe: Probe): Boolean = when (probe.member) {
-        "vfs_path_source" -> hasMethod(type, VFS_PATH_SOURCE, probe.params)
-        "vfs_path_target" -> hasMethod(type, VFS_PATH_TARGET, probe.params)
-        else -> hasMethod(type, probe.member, probe.params)
+    private fun hasMember(type: Class<*>, probe: Probe): Boolean {
+        probe.check?.let { check -> return runCatching { check(type) }.getOrDefault(false) }
+        return when (probe.member) {
+            "vfs_path_source" -> hasMethod(type, VFS_PATH_SOURCE, probe.params)
+            "vfs_path_target" -> hasMethod(type, VFS_PATH_TARGET, probe.params)
+            else -> hasMethod(type, probe.member, probe.params)
+        }
     }
 
     private fun hasMethod(type: Class<*>, name: String, params: Int): Boolean =

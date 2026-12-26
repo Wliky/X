@@ -11,6 +11,7 @@ import com.x.config.XConfig
 import com.x.config.XSettings
 import com.x.core.Reflect
 import com.x.core.XLog
+import com.x.diagnostics.FeatureCapability
 import com.x.diagnostics.XDiagnostics
 import com.x.feature.Feature
 import com.x.feature.FeatureContext
@@ -52,9 +53,15 @@ class AutoOriginalImageFeature : Feature {
         val galleryEntry = context.target("chat_gallery_send")
         if (galleryEntry != null) hookGalleryEntry(context, galleryEntry)
         hookGallery(context)
-        XLog.i(TAG, "自动原图已接管：发送页=${sendPages.size}，" +
+        val galleryResume = context.target("chat_gallery_resume") != null
+        if (sendPages.isEmpty() && galleryEntry == null && !galleryResume) {
+            FeatureCapability.runtimeFailure(spec.id, "自动原图锚点未命中", required = true)
+        } else {
+            FeatureCapability.clearRuntime(spec.id, "自动原图")
+        }
+        XLog.d(TAG, "自动原图已接管：发送页=${sendPages.size}，" +
                 "选图入口=${galleryEntry != null}，" +
-                "大图页=${context.target("chat_gallery_resume") != null}")
+                "大图页=$galleryResume")
     }
 
     /** 发送页：按会话来源给 Intent 带上「原图」标记。 */

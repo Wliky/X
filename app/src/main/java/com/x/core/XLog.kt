@@ -1,14 +1,20 @@
 package com.x.core
 
+import android.os.Build
 import android.util.Log
 import java.util.concurrent.atomic.AtomicInteger
+
+/** 模块日志持久化接入口。 */
+internal fun interface XLogHistory {
+    fun record(entry: ModuleLogEntry)
+}
 
 /** 日志输出。 */
 object XLog {
 
     /** 日志等级。 */
     enum class Level(val id: String, val label: String, val minPriority: Int) {
-        NONE("none", "关闭", Int.MAX_VALUE),
+        NONE("none", "不记录", Int.MAX_VALUE),
         ERROR("error", "错误", Log.ERROR),
         WARN("warn", "警告", Log.WARN),
         INFO("info", "信息", Log.INFO),
@@ -31,6 +37,16 @@ object XLog {
     private var minPriority = Log.INFO
 
     @Volatile
+    private var processName = ""
+
+    private val historyLock = Any()
+
+    @Volatile
+    private var history: XLogHistory? = null
+
+    private val pendingHistory = ArrayDeque<ModuleLogEntry>()
+
+    @Volatile
     var contentSamplesEnabled = false
         private set
     private val contentSamples = AtomicInteger()
@@ -45,7 +61,7 @@ object XLog {
         if (!contentSamplesEnabled || Log.INFO < minPriority) return
         if (contentSamples.getAndIncrement() >= 32) return
         val value = message().replace('\r', ' ').replace('\n', ' ').take(512)
-        if (contentSamplesEnabled) write(Log.INFO, tag, "[敏感采样] $value", null)
+        if (contentSamplesEnabled) write(Log.INFO, tag, "$MODULE_LOG_SAMPLE_MARK $value", null, sampled = true)
     }
 
     /** 不含异常正文的错误类别。 */
@@ -90,6 +106,62 @@ object XLog {
         this.sink = sink
     }
 
+    /** 记录当前进程名。 */
+    fun setProcessName(name: String) {
+        if (name.isNotEmpty()) processName = name
+    }
+
+    /** 接入模块日志持久化，补写接入前的早期日志。 */
+    internal fun installHistory(target: XLogHistory) {
+        val replay: List<ModuleLogEntry>
+        synchronized(historyLock) {
+            if (history === target) return
+            history = target
+            replay = pendingHistory.toList()
+            pendingHistory.clear()
+        }
+        for (entry in replay) {
+            if (entry.priority < minPriority) continue
+            try {
+                target.record(entry)
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    private fun currentProcessName(): String {
+        val known = processName
+        if (known.isNotEmpty()) return known
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val system = runCatching { android.app.Application.getProcessName() }.getOrNull()
+            if (!system.isNullOrEmpty()) return system
+        }
+        return "pid:" + android.os.Process.myPid()
+    }
+
+    private fun recordHistory(priority: Int, tag: String, message: String, sampled: Boolean) {
+        val entry = ModuleLogEntry(
+                time = System.currentTimeMillis(),
+                priority = priority,
+                tag = tag,
+                process = currentProcessName(),
+                message = message,
+                sampled = sampled
+        )
+        val target = synchronized(historyLock) {
+            val active = history
+            if (active == null) {
+                if (pendingHistory.size >= MAX_PENDING_HISTORY) pendingHistory.removeFirst()
+                pendingHistory.addLast(entry)
+            }
+            active
+        } ?: return
+        try {
+            target.record(entry)
+        } catch (_: Throwable) {
+        }
+    }
+
     /** 设置详细日志。 */
     fun setVerbose(value: Boolean) {
         verbose = value
@@ -100,12 +172,14 @@ object XLog {
         minPriority = level.minPriority
     }
 
-    private fun write(priority: Int, tag: String, message: String, throwable: Throwable?, mirror: Boolean = false) {
+    private fun write(priority: Int, tag: String, message: String, throwable: Throwable?,
+                      mirror: Boolean = false, sampled: Boolean = false) {
         if (priority < minPriority) return
         val body = redact(message)
         val safeMessage = if (throwable == null) body else
             body + "：" + errorType(throwable) + "\n" +
                     throwable.stackTrace.take(12).joinToString("\n") { "at $it" }
+        recordHistory(priority, tag, safeMessage, sampled)
         val target = sink
         if (target != null) {
             try {
@@ -130,4 +204,6 @@ object XLog {
 
     fun e(tag: String, message: String, throwable: Throwable? = null) =
             write(Log.ERROR, tag, message, throwable)
+
+    private const val MAX_PENDING_HISTORY = 256
 }

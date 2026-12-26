@@ -16,6 +16,7 @@ import com.x.compat.SnsStorageTargets
 import com.x.config.XConfig
 import com.x.config.XSettings
 import com.x.core.XLog
+import com.x.diagnostics.FeatureCapability
 import com.x.feature.FeatureContext
 import com.x.host.XActivity
 import io.github.libxposed.api.XposedInterface
@@ -36,6 +37,7 @@ internal object SnsFakeSupport {
     const val FEATURE_LIKE = "fake_sns_like"
     const val FEATURE_COMMENT = "fake_sns_comment"
     const val FEATURE_FORWARD = "fake_sns_forward"
+    private val FAKE_FEATURES = listOf(FEATURE_LIKE, FEATURE_COMMENT, FEATURE_FORWARD)
 
     const val MENU_LIKE_ID = 0x584E464C
     const val MENU_COMMENT_ID = 0x584E4643
@@ -143,7 +145,7 @@ internal object SnsFakeSupport {
         replaceMethods = targets.replaces
         hookStorageConstructors(featureContext, targets)
         hookContactStorage(featureContext)
-        XLog.i(TAG, "联系人存储：" + if (contactsStorage() == null) "等构造器钩子" else "已就绪")
+        XLog.d(TAG, "联系人存储：" + if (contactsStorage() == null) "等构造器钩子" else "已就绪")
         val snsObjectClass = loadClass(SNS_OBJECT)
         val fallbackNode = loadClass("com.tencent.mm.plugin.sns.ui.SnsCommentFooter")
                 ?.methods?.firstOrNull { it.name == "getCommentInfo" && it.parameterCount == 0 }?.returnType
@@ -196,6 +198,11 @@ internal object SnsFakeSupport {
                     TAG,
                     "朋友圈长按菜单锚点未命中（创建${hookedCreate}个/点击${hookedClick}个）"
             )
+            for (id in FAKE_FEATURES) {
+                FeatureCapability.runtimeFailure(id, "朋友圈长按菜单锚点未命中", required = true)
+            }
+        } else {
+            for (id in FAKE_FEATURES) FeatureCapability.clearRuntime(id, "朋友圈长按菜单锚点")
         }
         XLog.i(
                 TAG,
@@ -274,10 +281,7 @@ internal object SnsFakeSupport {
                 return null
             }
             val result = contactStorageOf(holder)
-            XLog.i(
-                    TAG,
-                    "mActivateSource=${holder.javaClass.name}，Fj=" + if (result == null) "不匹配" else "命中"
-            )
+            XLog.i(TAG, "mActivateSource=${holder.javaClass.name} Fj=${if (result == null) "不匹配" else "命中"}")
             if (result != null) contactsStorage = result
             result
         } catch (throwable: Throwable) {
@@ -381,7 +385,7 @@ internal object SnsFakeSupport {
 
     /** 点赞行显示名：元组工厂里把「显示名 == username」的假人换成账本昵称。 */
     private fun hookLikeUserNames(featureContext: FeatureContext) {
-        val tupleBase = SnsHostAccess.likeTuple(loader)
+        val tupleBase = featureContext.targetClass("sns_like_tuple") ?: SnsHostAccess.likeTuple(loader)
         if (tupleBase == null) {
             XLog.w(TAG, "赞行名字 Hook 跳过：元组类没找到")
             return
@@ -410,31 +414,29 @@ internal object SnsFakeSupport {
                     },
                     "x.fake_sns.like_tuple"
             )
-            if (handle != null) XLog.i(TAG, "赞行元组 Hook 安装成功")
+            if (handle != null) XLog.d(TAG, "赞行元组 Hook 安装成功")
         } catch (throwable: Throwable) {
             XLog.w(TAG, "赞行元组 Hook 失败：${XLog.errorType(throwable)}")
         }
         hookLikeDisplayInfo(featureContext, tupleBase)
     }
 
-    /** 另一条路：a1.F0 返回的互动区数据就地改一遍。 */
+    /** 另一条路：a1 返回的互动区数据就地改一遍，目标方法按参数形状匹配。 */
     private fun hookLikeDisplayInfo(featureContext: FeatureContext, tupleBase: Class<*>) {
         val builder = SnsHostAccess.dataBuilder(loader)
         if (builder == null) {
             XLog.w(TAG, "赞行名字 Hook 跳过：a1 没找到")
             return
         }
-        var target: Method? = null
-        for (method in builder.declaredMethods) {
-            if (method.name != "F0" || method.parameterCount != 10) continue
-            val params = method.parameterTypes
-            if (params[2] == Context::class.java && params[4] == java.lang.Boolean.TYPE) {
-                target = method
-                break
-            }
+        val matches = builder.declaredMethods.filter { method ->
+            method.parameterCount == 10 &&
+                    method.returnType != Void.TYPE &&
+                    method.parameterTypes[2] == Context::class.java &&
+                    method.parameterTypes[4] == java.lang.Boolean.TYPE
         }
+        val target = matches.singleOrNull()
         if (target == null) {
-            XLog.w(TAG, "赞行名字 Hook 跳过：F0 没找到")
+            XLog.w(TAG, "赞行名字 Hook 跳过：形状匹配 ${matches.size} 个候选")
             return
         }
         target.isAccessible = true
@@ -452,7 +454,7 @@ internal object SnsFakeSupport {
                     },
                     "x.fake_sns.like_names"
             )
-            if (handle != null) XLog.i(TAG, "赞行数据 Hook 安装成功")
+            if (handle != null) XLog.d(TAG, "赞行数据 Hook 安装成功")
         } catch (throwable: Throwable) {
             XLog.w(TAG, "赞行数据 Hook 失败：${XLog.errorType(throwable)}")
         }
@@ -514,7 +516,7 @@ internal object SnsFakeSupport {
                     },
                     "x.fake_sns.comment_name"
             )
-            if (handle != null) XLog.i(TAG, "评论行名字 Hook 安装成功")
+            if (handle != null) XLog.d(TAG, "评论行名字 Hook 安装成功")
         } catch (throwable: Throwable) {
             XLog.w(TAG, "评论行名字 Hook 失败：${XLog.errorType(throwable)}")
         }
@@ -537,7 +539,7 @@ internal object SnsFakeSupport {
                     },
                     "x.fake_sns.comment_name_util"
             )
-            if (handle != null) XLog.i(TAG, "互动区作者名 Hook 安装成功")
+            if (handle != null) XLog.d(TAG, "互动区作者名 Hook 安装成功")
         } catch (throwable: Throwable) {
             XLog.w(TAG, "互动区作者名 Hook 失败：${XLog.errorType(throwable)}")
         }
@@ -559,11 +561,7 @@ internal object SnsFakeSupport {
             snsId = if (timeline == null) "" else readString(timeline, "Id").trim()
         }
         if (snsId.isEmpty()) {
-            XLog.w(
-                    TAG,
-                    "朋友圈菜单没解析到动态：anchor=" + describe(anchor) +
-                            "，owner=" + describe(owner) + "，参数=" + describeAll(args)
-            )
+            XLog.w(TAG, "朋友圈菜单没解析到动态：anchor=${describe(anchor)} owner=${describe(owner)} 参数=${describeAll(args)}")
             return
         }
         val target = Target(snsId, info, anchor, menuActivity(anchor, owner, args))
@@ -588,7 +586,7 @@ internal object SnsFakeSupport {
                     listOf("icons_filled_share"), null, false
             ), target)
         }
-        XLog.i(TAG, "朋友圈伪互动菜单已就绪 动态 $snsId，菜单：" + MenuSupport.titles(menu))
+        XLog.d(TAG, "朋友圈伪互动菜单已就绪 动态 $snsId，菜单：" + MenuSupport.titles(menu))
     }
 
     private fun onMenuClicked(action: SnsMenuDispatch.Action, target: Target?) {
@@ -633,6 +631,7 @@ internal object SnsFakeSupport {
                     } else {
                         SnsFakeDialogs.showComment(activity, target.snsId, pool) { summary -> apply(target, summary) }
                     }
+                    clearMenuFailure()
                 } catch (error: Throwable) {
                     menuFailure(error)
                 }
@@ -642,7 +641,14 @@ internal object SnsFakeSupport {
 
     private fun menuFailure(error: Throwable) {
         XLog.e(TAG, "朋友圈菜单操作失败", error)
+        for (id in FAKE_FEATURES) {
+            FeatureCapability.runtimeFailure(id, "朋友圈菜单操作失败")
+        }
         toast("打开朋友圈弹窗失败，请查看日志")
+    }
+
+    private fun clearMenuFailure() {
+        for (id in FAKE_FEATURES) FeatureCapability.clearRuntime(id, "朋友圈菜单操作失败")
     }
 
     private fun menuActivity(anchor: View?, owner: Any?, args: List<Any?>): Activity? {
@@ -755,7 +761,7 @@ internal object SnsFakeSupport {
             )
             if (handle != null) hooked++
         }
-        XLog.i(TAG, "朋友圈伪互动重注入 Hook 安装 $hooked 个")
+        XLog.d(TAG, "朋友圈伪互动重注入 Hook 安装 $hooked 个")
     }
 
     private fun rememberBytes(snsId: String, bytes: ByteArray?) {
@@ -798,7 +804,7 @@ internal object SnsFakeSupport {
         if (merged.changed) {
             writeBytes(info, merged.bytes)
             publish(info)
-            XLog.i(TAG, "已重注入伪互动 动态 $snsId")
+            XLog.d(TAG, "已重注入伪互动 动态 $snsId")
         }
     }
 
@@ -873,10 +879,7 @@ internal object SnsFakeSupport {
                 XLog.w(TAG, "清空伪互动失败，动态 $snsId，原因：${XLog.errorType(throwable)}")
             }
         }
-        XLog.i(
-                TAG,
-                "设置页清空伪互动 cleared=$cleared likes=$clearLikes comments=$clearComments"
-        )
+        XLog.i(TAG, "设置页清空伪互动：cleared=$cleared likes=$clearLikes comments=$clearComments")
         return cleared
     }
 
@@ -970,7 +973,7 @@ internal object SnsFakeSupport {
                 try {
                     method.isAccessible = true
                     val result = method.invoke(storageInstance, info)
-                    XLog.i(TAG, "伪互动回写缓存：${method.name} 返回 $result")
+                    XLog.d(TAG, "伪互动回写缓存：${method.name} 返回 $result")
                     if (result == true) return
                 } catch (throwable: Throwable) {
                     XLog.w(TAG, "回写缓存失败 ${method.name}: ${XLog.errorType(throwable)}")
@@ -996,7 +999,7 @@ internal object SnsFakeSupport {
             try {
                 method.isAccessible = true
                 val result = method.invoke(storageInstance, id, info)
-                XLog.i(TAG, "伪互动写库：${method.name} 返回 $result")
+                XLog.d(TAG, "伪互动写库：${method.name} 返回 $result")
                 if (result == true) return true
             } catch (throwable: Throwable) {
                 XLog.w(TAG, "写库失败 ${method.name}: ${XLog.errorType(throwable)}")
@@ -1047,7 +1050,7 @@ internal object SnsFakeSupport {
                     } else {
                         method.invoke(list)
                     }
-                    XLog.i(TAG, "朋友圈列表重载：${method.name} 返回 $result")
+                    XLog.d(TAG, "朋友圈列表重载：${method.name} 返回 $result")
                     invokeNoArg(adapter, "notifyDataSetChanged")
                     return true
                 } catch (throwable: Throwable) {
@@ -1132,18 +1135,9 @@ internal object SnsFakeSupport {
         return null
     }
 
-    /** SnsInfo 反序列化跑在 DB 线程，没有 Activity 可用，走微信自己的全局 context。 */
+    /** SnsInfo 反序列化跑在 DB 线程，取宿主 Application，缺失时退回前台 Activity。 */
     fun hostContext(): Context? {
-        try {
-            val mm = Class.forName(
-                    "com.tencent.mm.sdk.platformtools.MMApplicationContext", false, loader
-            )
-            val get = mm.getMethod("getContext")
-            val value = get.invoke(null)
-            if (value is Context) return value
-        } catch (_: Throwable) {
-            // 反射失败再退回前台 Activity
-        }
+        context?.appContext?.let { return it }
         return XActivity.current()?.applicationContext
     }
 

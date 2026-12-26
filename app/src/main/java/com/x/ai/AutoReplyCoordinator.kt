@@ -63,7 +63,7 @@ internal class AutoReplyCoordinator(
 
     fun receive(owner: String, talker: String, message: Long, at: Long, outgoing: Boolean, trigger: Boolean = true,
                  mentioned: Boolean = false, sender: String = "", text: String = "", type: Int = 1, mediaPath: String = "", rawContent: String? = null, combine: Boolean = false) {
-        fun drop(reason: String) = XLog.trace(TAG, "忽略消息 type=${type and 65535} reason=$reason")
+        fun drop(reason: String) = XLog.trace(TAG, "忽略消息：type=${type and 65535} reason=$reason")
         if (owner.isBlank()) { drop("账号为空"); return }
         if (owner != account()) { drop("账号已变化"); return }
         if (!AiText.conversation(talker)) { drop("会话不可回复"); return }
@@ -104,7 +104,7 @@ internal class AutoReplyCoordinator(
             if (queue.size > 1) stateChanged(owner, talker, AiReplyState.BUSY, queue.size)
             queue.first()
         }
-        XLog.trace(TAG, "接收自动回复 type=${type and 65535} queued=${synchronized(lock) { pending[key]?.size ?: 1 }}")
+        XLog.trace(TAG, "接收自动回复：type=${type and 65535} queued=${synchronized(lock) { pending[key]?.size ?: 1 }}")
         arm(key, first)
     }
 
@@ -118,14 +118,20 @@ internal class AutoReplyCoordinator(
             stateChanged(key.owner, key.talker, if (work.waits > 0) AiReplyState.UNAVAILABLE else AiReplyState.WAITING, pending[key]?.size ?: 1)
         }
         val dispatch = try { schedule(wait) { begin(key, work) } }
-        catch (_: Exception) { finish(key, work, AiReplyOutcome.SEND_FAILED); return }
+        catch (error: Exception) {
+            XLog.w(TAG, "回复调度失败：${XLog.errorType(error)}")
+            finish(key, work, AiReplyOutcome.SEND_FAILED); return
+        }
         synchronized(lock) {
             if (pending[key]?.peekFirst() === work && work.armed) work.dispatch = dispatch else dispatch.cancel()
         }
     }
 
     private fun begin(key: Key, work: Work) {
-        if (!valid(key, work)) { discard(key, work); return }
+        if (!valid(key, work)) {
+            XLog.trace(TAG, "回复已失效：账号、开关、会话或排队顺序变化")
+            discard(key, work); return
+        }
         val start = synchronized(lock) {
             if (pending[key]?.peekFirst() !== work || work.started) return
             work.armed = false
@@ -151,8 +157,17 @@ internal class AutoReplyCoordinator(
                     if (pending[key]?.peekFirst() !== work || work.completed) return@generate
                     work.completed = true
                 }
-                val text = runCatching { response.getOrNull()?.let(AiText::autoReply) }.getOrNull()
-                if (text == null) XLog.w(TAG, "回复未生成")
+                val text = response.fold(
+                        onSuccess = { value ->
+                            runCatching { value?.let(AiText::autoReply) }
+                                    .onFailure { XLog.w(TAG, "回复正文无效：${XLog.errorType(it)}") }
+                                    .getOrNull()
+                        },
+                        onFailure = { error ->
+                            XLog.w(TAG, "回复生成失败：${XLog.errorType(error)}")
+                            null
+                        }
+                )
                 val result = when {
                     text == null -> AiReplyOutcome.GENERATE_FAILED
                     !valid(key, work) -> AiReplyOutcome.CANCELED
@@ -168,7 +183,7 @@ internal class AutoReplyCoordinator(
                 finish(key, work, result)
             }
         } catch (error: Exception) {
-            XLog.w(TAG, "生成任务启动失败 error=${XLog.errorType(error)}")
+            XLog.w(TAG, "生成任务启动失败：error=${XLog.errorType(error)}")
             finish(key, work, AiReplyOutcome.GENERATE_FAILED)
             return
         }
@@ -181,11 +196,24 @@ internal class AutoReplyCoordinator(
     private fun failedError(error: Throwable): AiReplyOutcome {
         var cause: Throwable? = error
         while (cause != null) {
-            if (cause is AiReplyCanceled) return AiReplyOutcome.CANCELED
+            if (cause is AiReplyCanceled) {
+                XLog.trace(TAG, "回复已取消：${cause.message ?: "账号或会话状态变化"}")
+                return AiReplyOutcome.CANCELED
+            }
             val next = cause.cause
             cause = if (next === cause) null else next
         }
-        XLog.w(TAG, "回复未提交：${XLog.errorType(error)}")
+        var root = error
+        var cursor = error.cause
+        var depth = 0
+        while (cursor != null && depth++ < 8) {
+            root = cursor
+            val next = cursor.cause
+            cursor = if (next === cursor) null else next
+        }
+        val detail = if (root === error) XLog.errorType(error)
+        else "${XLog.errorType(error)} root=${root.javaClass.simpleName}"
+        XLog.w(TAG, "回复未提交：$detail")
         return AiReplyOutcome.SEND_FAILED
     }
 
@@ -206,7 +234,7 @@ internal class AutoReplyCoordinator(
         if (result == AiReplyOutcome.GENERATE_FAILED || result == AiReplyOutcome.SEND_FAILED)
             failed(key.owner, key.talker, result, work.progress)
         outcome(result)
-        XLog.trace(TAG, "自动回复结束 outcome=$result")
+        XLog.trace(TAG, "自动回复结束：outcome=$result")
         if (next != null) arm(key, next)
     }
 

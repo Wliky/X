@@ -2,6 +2,7 @@ package com.x.feature.wechat
 
 import com.x.config.XConfig
 import com.x.core.XLog
+import com.x.diagnostics.FeatureCapability
 import com.x.diagnostics.XDiagnostics
 import com.x.feature.Feature
 import com.x.feature.FeatureContext
@@ -77,7 +78,9 @@ class RedPacketDetailsFeature : Feature {
         }
         if (hooked == 0) {
             XLog.w(TAG, "红包详情锚点全部未命中，功能不可用")
+            FeatureCapability.runtimeFailure(spec.id, "红包详情锚点未命中", required = true)
         } else {
+            FeatureCapability.clearRuntime(spec.id, "红包详情")
             XLog.i(TAG, "红包详情已安装，共接管 $hooked 个方法")
         }
     }

@@ -5,6 +5,7 @@ import com.x.config.XConfig
 import com.x.core.MethodDescriptor
 import com.x.core.Reflect
 import com.x.core.XLog
+import com.x.diagnostics.FeatureCapability
 import com.x.diagnostics.XDiagnostics
 import com.x.feature.Feature
 import com.x.feature.FeatureContext
@@ -29,8 +30,10 @@ class RemoveForwardLimitFeature : Feature {
         val uicContact = context.target("forward_limit_uic_contact")
         if (mvvmContact == null && uic == null && uicContact == null) {
             XLog.w(TAG, "未命中任何转发选择页，功能不可用")
+            FeatureCapability.runtimeFailure(spec.id, "未命中任何转发选择页", required = true)
             return
         }
+        FeatureCapability.clearRuntime(spec.id, "未命中任何转发选择页")
         val config = context.config
         val diagnostics = context.diagnostics
         val id = spec.id
@@ -42,6 +45,7 @@ class RemoveForwardLimitFeature : Feature {
             )
         }
         val check = context.target("forward_limit_check")
+        var installed = 0
         if (check != null && ForwardLimitSignature.matches(check)) {
             context.hooks.hook(
                     check,
@@ -55,6 +59,9 @@ class RemoveForwardLimitFeature : Feature {
                     },
                     "x.remove_forward_limit.check"
             )
+            installed++
+        } else {
+            FeatureCapability.runtimeFailure(spec.id, "转发上限判定未命中")
         }
         val page = context.target("forward_limit_page")
         val contact = context.target("forward_limit_contact")
@@ -73,6 +80,7 @@ class RemoveForwardLimitFeature : Feature {
                     },
                     "x.remove_forward_limit.$prefix"
             )
+            installed++
         }
         if (uic != null && ForwardLimitIntent.uicMatches(uic)) {
             context.hooks.hook(
@@ -83,6 +91,7 @@ class RemoveForwardLimitFeature : Feature {
                     },
                     "x.remove_forward_limit.uic"
             )
+            installed++
         }
         if (uicContact != null && ForwardLimitIntent.copyMatches(uicContact)) {
             context.hooks.hook(
@@ -96,6 +105,12 @@ class RemoveForwardLimitFeature : Feature {
                     },
                     "x.remove_forward_limit.uic_contact"
             )
+            installed++
+        }
+        if (installed == 0) {
+            FeatureCapability.runtimeFailure(spec.id, "转发限制入口未安装", required = true)
+        } else {
+            FeatureCapability.clearRuntime(spec.id, "转发限制入口")
         }
         XLog.i(
                 TAG,

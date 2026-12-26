@@ -19,6 +19,7 @@ import com.x.config.ConfigSource
 import com.x.config.XConfig
 import com.x.core.Reflect
 import com.x.core.XLog
+import com.x.diagnostics.FeatureCapability
 import com.x.diagnostics.XDiagnostics
 import com.x.feature.Feature
 import com.x.feature.FeatureContext
@@ -61,6 +62,7 @@ class QqRepeatFeature : Feature {
         val rows = context.target(QqTargets.MENU_ROWS)
         if (rows == null) {
             XLog.w(TAG, "长按菜单钩子未命中，复读不可用")
+            FeatureCapability.runtimeFailure(ID, "长按菜单钩子未命中", required = true)
             return
         }
         val hooked = context.hooks.hook(
@@ -83,7 +85,9 @@ class QqRepeatFeature : Feature {
         )
         if (hooked == null) {
             XLog.w(TAG, "长按菜单钩子安装失败")
+            FeatureCapability.runtimeFailure(ID, "长按菜单钩子安装失败", required = true)
         } else {
+            FeatureCapability.clearRuntime(ID, "长按菜单")
             XLog.i(TAG, "长按菜单复读已装")
         }
     }

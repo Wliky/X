@@ -8,6 +8,7 @@ import com.x.config.ConfigSource
 import com.x.config.XConfig
 import com.x.config.XSettings
 import com.x.core.XLog
+import com.x.diagnostics.FeatureCapability
 import com.x.feature.Feature
 import com.x.feature.FeatureContext
 import com.x.feature.FeatureRegistry
@@ -60,10 +61,11 @@ class VoiceForwardFeature : Feature {
                 )
         )
         ChatMenuHost.install(context)
-        VoiceSendChain.installNativeForwardHook(context)
+        VoiceSendChain.installNativeForwardHook(context, spec.id)
         // 收藏语音同一开关下的另一处入口，跟着本功能一起装配。
         FavoriteVoiceFeature().install(context)
-        XLog.i(TAG, "语音转发保存已接管聊天与收藏菜单")
+        FeatureCapability.clearRuntime(spec.id, "语音")
+        XLog.d(TAG, "语音转发保存已接管聊天与收藏菜单")
     }
 
     private fun forward(view: View?, info: ChatBinding.MessageInfo?): Boolean {
@@ -94,6 +96,7 @@ class VoiceForwardFeature : Feature {
             true
         } catch (t: Throwable) {
             XLog.w(TAG, "语音转发失败：${t.message}")
+            FeatureCapability.runtimeFailure(spec.id, "语音转发失败")
             false
         }
     }
@@ -110,10 +113,12 @@ class VoiceForwardFeature : Feature {
         Thread({
             try {
                 val output = VoicePathSupport.saveAsMp3OrThrow(app, loader, imagePath)
+                FeatureCapability.clearRuntime(spec.id, "语音保存")
                 XLog.i(TAG, "语音已保存：${output.name}")
                 main.post { UiSupport.toast(context, "已保存：" + output.absolutePath) }
             } catch (t: Throwable) {
                 XLog.e(TAG, "保存语音失败", t)
+                FeatureCapability.runtimeFailure(spec.id, "语音保存失败")
                 main.post {
                     UiSupport.toast(context, "语音保存失败：" + UiSupport.rootMessage(t))
                 }

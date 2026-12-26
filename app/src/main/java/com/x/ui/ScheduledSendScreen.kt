@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -202,6 +203,13 @@ internal fun ScheduledSendDetailScreen(
     }
 }
 
+/** 定时发送编辑弹窗的标题、摘要与返回动作。 */
+internal class ScheduledSendEditorChrome(hasTarget: Boolean, isNew: Boolean) {
+    var title by mutableStateOf(if (hasTarget) (if (isNew) "新建定时任务" else "编辑定时任务") else "选择会话")
+    var summary by mutableStateOf<String?>(null)
+    var back: () -> Unit = {}
+}
+
 /** 新建与编辑定时任务的弹窗，会话、时间选择在当前弹窗内分步完成。 */
 @Composable
 internal fun ScheduledSendEditorDialog(
@@ -210,13 +218,35 @@ internal fun ScheduledSendEditorDialog(
         runtime: ScheduledSendRuntime,
         onDismiss: () -> Unit
 ) {
+    var show by remember(initial) { mutableStateOf(true) }
+    val chrome = remember(initial) { ScheduledSendEditorChrome(initial.targets.isNotEmpty(), isNew) }
+    WindowDialog(
+            show = show,
+            title = chrome.title,
+            summary = chrome.summary,
+            onDismissRequest = { chrome.back() },
+            onDismissFinished = onDismiss
+    ) {
+        ScheduledSendEditorContent(initial, isNew, runtime, chrome, onDismiss = { show = false })
+    }
+}
+
+/** 定时任务编辑器正文，供设置页弹窗与模块助手内嵌共用。 */
+@Composable
+internal fun ScheduledSendEditorContent(
+        initial: ScheduledSendLogic.Task,
+        isNew: Boolean,
+        runtime: ScheduledSendRuntime,
+        chrome: ScheduledSendEditorChrome,
+        onDismiss: () -> Unit
+) {
     val context = LocalContext.current
     var draft by remember(initial) { mutableStateOf(initial) }
     var step by remember(initial) {
         mutableStateOf(if (initial.targets.isEmpty()) EditorStep.CONVERSATION else EditorStep.FORM)
     }
     var contentKind by remember(initial) { mutableStateOf(ContentKind.TEXT) }
-    var show by remember(initial) { mutableStateOf(true) }
+    var active by remember(initial) { mutableStateOf(true) }
     var message by remember(initial) { mutableStateOf("") }
     var textInput by remember(initial) { mutableStateOf("") }
     var dateValue by remember(initial) {
@@ -240,7 +270,7 @@ internal fun ScheduledSendEditorDialog(
         }
     }
 
-    fun dismiss() { show = false }
+    fun dismiss() { active = false; onDismiss() }
 
     fun loadConversations() {
         conversationCall?.cancel()
@@ -280,7 +310,7 @@ internal fun ScheduledSendEditorDialog(
         }
         if (!HostResultBridge.prepare(activity, PICK_REQUEST) { picked ->
             val uri = picked?.data ?: return@prepare
-            if (!show) return@prepare
+            if (!active) return@prepare
             val resolver = context.contentResolver
             val taskId = draft.id
             val pickedName = displayName(resolver, uri)
@@ -298,7 +328,7 @@ internal fun ScheduledSendEditorDialog(
                         ?: error("附件保存失败")
                 PickedMedia(pickedName, path)
             }) { result ->
-                if (!show) return@run
+                if (!active) return@run
                 result.onSuccess { picked ->
                     val segment = ScheduledSendLogic.Segment(
                             kind = kind, path = picked.path, name = picked.name
@@ -306,7 +336,7 @@ internal fun ScheduledSendEditorDialog(
                     draft = draft.copy(segments = draft.segments + segment)
                     message = ""
                     val ext = picked.name.substringAfterLast('.', "").lowercase().take(16)
-                    XLog.i(TAG, "已添加${kind.label} ext=$ext")
+                    XLog.i(TAG, "已添加${kind.label}：ext=$ext")
                 }.onFailure {
                     XLog.w(TAG, "添加${kind.label}失败：${XLog.errorType(it)}")
                     message = it.message ?: "附件添加失败"
@@ -375,21 +405,22 @@ internal fun ScheduledSendEditorDialog(
         }
     }
 
-    WindowDialog(
-            show = show,
-            title = when (step) {
-                EditorStep.FORM -> if (isNew) "新建定时任务" else "编辑定时任务"
-                EditorStep.CONVERSATION -> "选择会话"
-                EditorStep.DATE -> "发送时间"
-                EditorStep.TIME -> "添加发送时间"
-                EditorStep.TEXT -> "添加文字"
-            },
-            summary = if (step == EditorStep.FORM && draft.targets.isNotEmpty())
-                sessionSummary(draft.targets) else null,
-            onDismissRequest = { if (step == EditorStep.FORM || step == EditorStep.CONVERSATION) dismiss() else step = EditorStep.FORM },
-            onDismissFinished = onDismiss
-    ) {
-        if (step == EditorStep.CONVERSATION) {
+    chrome.back = {
+        if (step == EditorStep.FORM || step == EditorStep.CONVERSATION) dismiss() else step = EditorStep.FORM
+    }
+    val headerTitle = when (step) {
+        EditorStep.FORM -> if (isNew) "新建定时任务" else "编辑定时任务"
+        EditorStep.CONVERSATION -> "选择会话"
+        EditorStep.DATE -> "发送时间"
+        EditorStep.TIME -> "添加发送时间"
+        EditorStep.TEXT -> "添加文字"
+    }
+    val headerSummary = if (step == EditorStep.FORM && draft.targets.isNotEmpty()) sessionSummary(draft.targets) else null
+    SideEffect {
+        if (chrome.title != headerTitle) chrome.title = headerTitle
+        if (chrome.summary != headerSummary) chrome.summary = headerSummary
+    }
+    if (step == EditorStep.CONVERSATION) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 val choices = remember(conversations, draft.targets) {
                     val listed = conversations.map { it.choice() }
@@ -429,7 +460,7 @@ internal fun ScheduledSendEditorDialog(
                     )
                 }
             }
-            return@WindowDialog
+            return
         }
         if (step == EditorStep.TEXT) {
             XDialogForm(
@@ -465,7 +496,7 @@ internal fun ScheduledSendEditorDialog(
                 )
                 if (message.isNotBlank()) XDialogSummary(message)
             }
-            return@WindowDialog
+            return
         }
         if (step == EditorStep.DATE) {
             XDialogForm(
@@ -486,7 +517,7 @@ internal fun ScheduledSendEditorDialog(
             ) {
                 XDateTimePicker(dateValue) { dateValue = it }
             }
-            return@WindowDialog
+            return
         }
         if (step == EditorStep.TIME) {
             XDialogForm(
@@ -507,7 +538,7 @@ internal fun ScheduledSendEditorDialog(
             ) {
                 XTimePicker(timeValue) { timeValue = it }
             }
-            return@WindowDialog
+            return
         }
         val canAdd = draft.segments.size < ScheduledSendLogic.MAX_SEGMENTS && !operation.busy
         XDialogForm(
@@ -678,7 +709,6 @@ internal fun ScheduledSendEditorDialog(
             }
             if (message.isNotBlank()) XDialogSummary(message)
         }
-    }
 }
 
 private fun Context.findActivity(): Activity? {

@@ -30,7 +30,7 @@ internal class AutoRedPacketFeature : Feature {
             if (exclusive.isNotBlank() && exclusive != owner) return@observe
             runtime.enqueue(packet.sendId, message, packet.sender, owner) { task ->
                 if (packet.isUnion && !unionAvailable) {
-                    runtime.fail(task, "企业红包接口不可用")
+                    runtime.fail(task, "企业红包接口不可用", service = true)
                 } else {
                     val type = if (packet.isUnion) unionReceive!! else receive
                     val args = if (packet.isUnion) arrayOf<Any?>(1, packet.channelId, packet.sendId, packet.nativeUrl, 1, "v1.0")
@@ -38,7 +38,7 @@ internal class AutoRedPacketFeature : Feature {
                     val request = construct(type, args)
                     runtime.send(task, request, "红包领取") { code, json ->
                         val timing = PaymentResponses.timing(code, json, packet.sendId)
-                        if (timing == null) runtime.fail(task, "领取响应无有效拆包凭据")
+                        if (timing == null) runtime.fail(task, "领取响应无有效拆包凭据", service = true)
                         else if (!runtime.allowed(task)) runtime.fail(task, "账号、开关或名单已变化", confirmed = false)
                         else {
                             val openType = requireNotNull(if (packet.isUnion) unionOpen else context.target("red_packet_open")).declaringClass
@@ -50,7 +50,7 @@ internal class AutoRedPacketFeature : Feature {
                             if (open == null) runtime.fail(task, "红包拆包请求构造失败")
                             else runtime.send(task, open, "红包拆包") { openCode, opened ->
                                 val amount = PaymentResponses.redPacketFen(openCode, opened, packet.sendId)
-                                if (amount == null) runtime.fail(task, "红包未领取成功：已领完、已过期或业务拒绝")
+                                if (amount == null) runtime.fail(task, "红包未领取成功：已领完、已过期或业务拒绝", service = true)
                                 else runtime.success(task, amount)
                             }
                         }

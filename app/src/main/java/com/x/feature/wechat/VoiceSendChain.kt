@@ -7,6 +7,7 @@ import com.x.config.XConfig
 import com.x.config.XSettings
 import com.x.core.Reflect
 import com.x.core.XLog
+import com.x.diagnostics.FeatureCapability
 import com.x.feature.FeatureContext
 import io.github.libxposed.api.XposedInterface
 import java.io.FileInputStream
@@ -32,7 +33,7 @@ object VoiceSendChain {
     fun bind(context: FeatureContext) { host = VoiceHostSend(context) }
 
     /** 安装原生语音转发结果接管钩子。 */
-    fun installNativeForwardHook(context: FeatureContext) {
+    fun installNativeForwardHook(context: FeatureContext, featureId: String? = null) {
         try {
             bind(context)
             val ui = Reflect.classOf(MSG_RETRANSMIT_UI, context.loader)
@@ -54,8 +55,10 @@ object VoiceSendChain {
                     },
                     HOOK_ID
             )
+            if (featureId != null) FeatureCapability.clearRuntime(featureId, "原生语音转发")
         } catch (t: Throwable) {
             XLog.w(TAG, "原生语音转发接管未安装：$t")
+            if (featureId != null) FeatureCapability.runtimeFailure(featureId, "原生语音转发接管未安装")
         }
     }
 

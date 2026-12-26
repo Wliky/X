@@ -1,6 +1,7 @@
 package com.x.feature.wechat
 
 import com.x.ai.AiRuntime
+import com.x.diagnostics.FeatureCapability
 import com.x.feature.Feature
 import com.x.feature.FeatureContext
 
@@ -11,8 +12,13 @@ internal class AiTextFeature : Feature {
     override fun install(context: FeatureContext) {
         AiRuntime.bind(context)
         AiTextSender.install(context)
-        try { RepeatTransparentHook.install(context) }
-        catch (_: Exception) { com.x.core.XLog.w("X/AI", "图片发送页外观接口暂不可用") }
+        try {
+            RepeatTransparentHook.install(context)
+            FeatureCapability.clearRuntime(spec.id, "图片发送页外观接口")
+        } catch (_: Exception) {
+            com.x.core.XLog.w("X/AI", "图片发送页外观接口暂不可用")
+            FeatureCapability.runtimeFailure(spec.id, "图片发送页外观接口暂不可用")
+        }
         AiChatSummaryEntry.installShared(context)
     }
 
@@ -68,13 +74,6 @@ internal class AiAutoReplyFeature : Feature {
 
 internal object AiTextSender {
     fun install(context: FeatureContext) {
-        context.hooks.shared("wechat.ai.text_sender") { hooks ->
-            val runtime = AiRuntime.bind(context)
-            val scene = requireNotNull(context.targetClass("ai_text_scene"))
-            runtime.textConstructor = scene.getDeclaredConstructor(String::class.java, String::class.java,
-                    Integer.TYPE, Integer.TYPE, java.lang.Long.TYPE, String::class.java).apply { isAccessible = true }
-            hooks.onRollback { runtime.cancel(); runtime.textConstructor = null }
-            check(WeChatNetQueue.install(context.withHooks(hooks))) { "文本发送队列未就绪" }
-        }
+        WeChatTextChannel.install(context)
     }
 }

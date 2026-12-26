@@ -6,7 +6,7 @@ const SITE = 'https://wliky.github.io/X/'
 export default defineConfig({
   lang: 'zh-CN',
   title: 'X',
-  description: 'X 模块 —— 基于 LSPosed 的微信 / QQ 本地增强模块，微信 42 项、QQ 6 项功能，随宿主版本适配',
+  description: 'X 模块 —— 基于 LSPosed 的微信 / QQ 本地增强模块，微信 49 项、QQ 6 项功能，随宿主版本适配',
 
   // 站点发布地址为 https://<owner>.github.io/X/，base 必须与仓库名一致（区分大小写）
   base: '/X/',
@@ -25,7 +25,7 @@ export default defineConfig({
       'meta',
       {
         property: 'og:description',
-        content: '基于 LSPosed 的微信与 QQ 增强模块，提供聊天、朋友圈、小程序与 AI 等 48 项功能。'
+        content: '基于 LSPosed 的微信与 QQ 增强模块，提供聊天、朋友圈、小程序与 AI 等 55 项功能。'
       }
     ],
     ['meta', { property: 'og:image', content: `${SITE}logo.webp` }],

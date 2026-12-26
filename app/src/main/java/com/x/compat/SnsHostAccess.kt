@@ -19,7 +19,7 @@ object SnsHostAccess {
     private val STORAGE_BASE_NAMES = arrayOf("ni5.w", "fi5.w")
 
     /** 赞行元组工厂候选名：e(username, 显示名, ...) 组装互动区的每一条赞。 */
-    private val TUPLE_FACTORY_NAMES = arrayOf("bw5.j", "vv5.j")
+    private val TUPLE_FACTORY_NAMES = arrayOf("u06.j", "bw5.j", "vv5.j")
 
     /** 朋友圈数据构建器候选名：F0(...) 拼互动区数据，y(CommentUser, storage) 取名。 */
     private val DATA_BUILDER_NAMES = arrayOf("com.tencent.mm.plugin.sns.data.a1")

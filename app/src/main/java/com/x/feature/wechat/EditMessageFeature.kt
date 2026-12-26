@@ -10,6 +10,7 @@ import com.x.data.EditBackup
 import com.x.data.EditMessageIdentity
 import com.x.data.QuotedEditBackup
 import com.x.data.XDataStore
+import com.x.diagnostics.FeatureCapability
 import com.x.feature.Feature
 import com.x.feature.FeatureContext
 import com.x.feature.FeatureRegistry
@@ -41,10 +42,12 @@ class EditMessageFeature : Feature {
         val api = HostWriteApi(context)
         if (!api.available()) {
             XLog.w(TAG, "目标集未解析，跳过修改聊天记录")
+            FeatureCapability.runtimeFailure(spec.id, "消息读写接口不可用", required = true)
             return
         }
         if (!api.supportsEditMessage()) {
             XLog.w(TAG, "消息存储更新入口未命中，跳过修改聊天记录")
+            FeatureCapability.runtimeFailure(spec.id, "消息存储更新入口未命中", required = true)
             return
         }
         val menuCreates = context.targetList("message_menu_create")
@@ -52,6 +55,7 @@ class EditMessageFeature : Feature {
         val chatBind = context.target("chat_bind")
         if (menuCreates.isEmpty() || menuClicks.isEmpty() || chatBind == null) {
             XLog.w(TAG, "长按菜单锚点未命中，修改聊天记录不可用")
+            FeatureCapability.runtimeFailure(spec.id, "长按菜单锚点未命中", required = true)
             return
         }
 
@@ -87,6 +91,8 @@ class EditMessageFeature : Feature {
         ))
         timeSurface.install(context, XConfig.KEY_EDIT_MESSAGE, spec.defaultEnabled)
         hostApi = api
+        FeatureCapability.clearRuntime(spec.id, "消息")
+        FeatureCapability.clearRuntime(spec.id, "长按菜单锚点")
         installed = this
         context.hooks.onRollback {
             lastTarget.capture(null)

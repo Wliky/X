@@ -9,6 +9,7 @@ import com.x.config.ConfigSource
 import com.x.config.XConfig
 import com.x.config.XSettings
 import com.x.core.XLog
+import com.x.diagnostics.FeatureCapability
 import com.x.diagnostics.XDiagnostics
 import com.x.feature.Feature
 import com.x.feature.FeatureContext
@@ -65,8 +66,11 @@ class FakeBalanceFeature : Feature {
         val cell = hookWalletCell(context, context.loader)
         if (money + ticker + cell == 0) {
             XLog.w(TAG, "零钱金额锚点全部未命中，功能不可用")
+            FeatureCapability.runtimeFailure(spec.id, "零钱金额锚点未命中", required = true)
             return
         }
+        if (money > 0 || ticker > 0) FeatureCapability.clearRuntime(spec.id, "零钱金额")
+        else FeatureCapability.runtimeFailure(spec.id, "零钱金额控件未接管")
         XLog.i(TAG, "伪造零钱已安装：金额控件 $money, 数字滚动 $ticker, 钱包首页 $cell")
     }
 

@@ -18,7 +18,7 @@ internal class WeChatImagePaths(private val context: FeatureContext) {
                 invoke(thumbnail, service, path)?.let(::add)
             }.filter(String::isNotBlank).distinct()
         } catch (error: Exception) {
-            XLog.trace("X/AI", "微信图片路径暂不可用 error=${XLog.errorType(error)}")
+            XLog.trace("X/AI", "微信图片路径暂不可用：error=${XLog.errorType(error)}")
             emptyList()
         }
     }

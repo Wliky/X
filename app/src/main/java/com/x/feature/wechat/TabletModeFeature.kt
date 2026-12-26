@@ -5,6 +5,7 @@ import android.widget.Button
 import com.x.config.XConfig
 import com.x.core.MethodDescriptor
 import com.x.core.XLog
+import com.x.diagnostics.FeatureCapability
 import com.x.diagnostics.XDiagnostics
 import com.x.feature.Feature
 import com.x.feature.FeatureContext
@@ -29,6 +30,7 @@ class TabletModeFeature : Feature {
         val pad = context.target("tablet_pad_check")
         if (pad == null) {
             XLog.w(TAG, "未命中平板判定方法，功能不可用（微信结构可能已变）")
+            FeatureCapability.runtimeFailure(spec.id, "平板判定方法未命中", required = true)
             return
         }
         // 判定方法被上层包装：包装方法先查静态缓存，不触到被包装的判定本身，
@@ -66,6 +68,8 @@ class TabletModeFeature : Feature {
             )
             if (handle != null) installed++
         }
+        if (installed > 0) FeatureCapability.clearRuntime(spec.id, "平板判定")
+        else FeatureCapability.runtimeFailure(spec.id, "平板判定钩子安装失败", required = true)
         XLog.i(TAG, "平板模式接管 $installed 个：平板判定 ${pad.name}，登录态 ${login?.name ?: "未命中"}")
     }
 

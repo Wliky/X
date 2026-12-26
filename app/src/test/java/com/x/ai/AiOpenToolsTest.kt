@@ -480,21 +480,15 @@ data: {"type":"response.completed","response":{"status":"completed","output":[{"
         val profile = ApiProfile(id = "p", address = "https://example.test", parameters = listOf(
                 ApiParameter(name = "Authorization", location = ApiLocation.HEADER, value = "private-key", secret = true), dynamic))
         val schema = AiToolRegistry.apiSchema(profile).toString()
-        assertTrue(schema.contains("body.voice")); assertTrue(schema.contains("必填"))
+        assertTrue(schema.contains("body.voice")); assertFalse(schema.contains("必填"))
         assertFalse(schema.contains("private-key")); assertFalse(schema.contains("Authorization"))
+        assertEquals(0, AiToolRegistry.apiSchema(profile)["required"]!!.jsonArray.size)
         val values = AiToolRegistry.apiInputs(profile, buildJsonObject { put("p0", 12) })
         assertEquals(mapOf(dynamic.id to "12"), values)
         assertThrows(IllegalArgumentException::class.java) { AiToolRegistry.apiInputs(profile, buildJsonObject { put("p1", "override-key") }) }
-        assertThrows(IllegalArgumentException::class.java) { AiToolRegistry.apiInputs(profile, buildJsonObject {}) }
-        assertThrows(IllegalArgumentException::class.java) { AiToolRegistry.apiInputs(profile, buildJsonObject { put("p0", " ") }) }
+        assertTrue(AiToolRegistry.apiInputs(profile, buildJsonObject {}).isEmpty())
+        assertTrue(AiToolRegistry.apiInputs(profile, buildJsonObject { put("p0", " ") }).isEmpty())
         assertThrows(IllegalStateException::class.java) { AiToolRegistry.apiInputs(profile, buildJsonObject { put("p0", "no-number") }) }
-
-        val optional = ApiParameter(name = "lang", source = ApiSource.INPUT, value = "zh")
-        val optionalProfile = profile.copy(parameters = listOf(optional))
-        val optionalSchema = AiToolRegistry.apiSchema(optionalProfile)
-        assertEquals(0, optionalSchema["required"]!!.jsonArray.size)
-        assertTrue(optionalSchema.toString().contains("可省略"))
-        assertTrue(AiToolRegistry.apiInputs(optionalProfile, buildJsonObject {}).isEmpty())
     }
 
     @Test fun `语音生成提交文本并接收二进制音频`() {

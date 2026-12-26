@@ -22,8 +22,12 @@ internal class ApiCard(
         val durationMs: Long = 0L
 )
 
-/** 一次接口请求得到的文件、分类与响应类型。 */
-internal class ApiMedia(val file: File, val kind: ApiKind, val text: String = "", val card: ApiCard? = null)
+/** 一次接口请求得到的文件、分类与响应类型；图片可能有多张。 */
+internal class ApiMedia(val file: File, val kind: ApiKind, val text: String = "", val card: ApiCard? = null,
+                       val files: List<File> = emptyList()) {
+    /** 全部结果文件：图片多张时返回全部，其余返回单个。 */
+    fun allFiles(): List<File> = if (files.isNotEmpty()) files else listOf(file)
+}
 
 /** 接口调用的阶段文案与可测进度，分数为空表示这一阶段无法算出比例。 */
 internal class ApiStage(val text: String, val fraction: Float? = null)
@@ -114,7 +118,11 @@ internal class ApiCall : AiCancellation {
                     "b64_json", "data.b64_json", "data.0.b64_json", "data.0.url")
             paths.firstNotNullOfOrNull { path -> (root?.let { ApiJson.get(it, path) } as? JsonPrimitive)?.contentOrNull?.takeIf {
                 it.isNotBlank() && it.length <= MAX_RESULT_TEXT
-            }             } ?: run {
+            } } ?: run {
+                val images = autoImages(root)
+                if (images.isNotEmpty()) {
+                    return downloadImages(images, request, received, directory, progress)
+                }
                 val audio = autoMedia(root)
                 val hint = autoCard(root)
                 if (audio != null && audio.second == ApiKind.AUDIO) {
@@ -130,10 +138,11 @@ internal class ApiCall : AiCancellation {
                 audio?.first
             } ?: run {
                 require(response.isNotBlank() && response.length <= MAX_RESULT_TEXT) { "接口未返回可用的结果" }
+                val masked = maskSecrets(profile, response)
                 val textFile = File(directory, "result.txt")
                 progress(ApiStage("正在保存返回文字", 0.9f))
-                textFile.writeText(response, Charsets.UTF_8)
-                return ApiMedia(textFile, ApiKind.TEXT, response, card = autoCard(root))
+                textFile.writeText(masked, Charsets.UTF_8)
+                return ApiMedia(textFile, ApiKind.TEXT, masked, card = autoCard(root))
             }
         }
         val target = File(directory, "result.bin")
@@ -146,13 +155,13 @@ internal class ApiCall : AiCancellation {
             }
             if (bytes == null) {
                 require(!explicit) { "接口返回的 Base64 无效" }
-                return textResult(response, directory)
+                return textResult(profile, response, directory)
             }
             require(bytes.isNotEmpty() && bytes.size <= MAX_FILE) { "结果为空或超过大小限制" }
             check(); target.writeBytes(bytes)
             if (!explicit && binaryKind(target, "") !in setOf(ApiKind.IMAGE, ApiKind.AUDIO, ApiKind.VIDEO)) {
                 target.delete()
-                return textResult(response, directory)
+                return textResult(profile, response, directory)
             }
             received.delete()
             return ApiMedia(target, fileKind(target))
@@ -169,6 +178,88 @@ internal class ApiCall : AiCancellation {
         received.delete()
         progress(ApiStage("正在保存结果", 0.96f))
         return ApiMedia(target, binaryKind(target, mime) ?: ApiKind.FILE)
+    }
+
+    /** 从响应里识别图片地址列表：支持 images 等数组与单张 cover/图片字段，保持出现顺序去重。 */
+    private fun autoImages(root: JsonElement?): List<String> {
+        root ?: return emptyList()
+        val arrays = ArrayList<String>()
+        val singles = ArrayList<String>()
+        val imageKeys = setOf("images", "image_list", "imagelist", "image_urls", "imageurls", "pics", "pictures",
+                "photos", "pic_list", "img_list", "image_url", "image", "img", "pic", "picture")
+        val coverKeys = setOf("cover", "cover_url", "coverurl")
+        fun isHttp(value: String): Boolean =
+                (value.startsWith("http://") || value.startsWith("https://")) && value.length <= 2048 &&
+                        runCatching { ApiRequest.address(value) }.isSuccess
+        fun urlOf(node: JsonElement): String? = when (node) {
+            is JsonPrimitive -> if (node.isString) node.content.trim().takeIf(::isHttp) else null
+            is JsonObject -> listOf("url", "src", "image_url", "img", "pic", "cover").firstNotNullOfOrNull { key ->
+                (node[key] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf(::isHttp)
+            }
+            else -> null
+        }
+        fun visitArrays(node: JsonElement, depth: Int) {
+            if (depth > 6) return
+            when (node) {
+                is JsonObject -> node.forEach { (key, child) ->
+                    val name = key.lowercase()
+                    if (child is JsonArray && name in imageKeys) {
+                        child.forEach { item -> urlOf(item)?.let(arrays::add) }
+                    }
+                    visitArrays(child, depth + 1)
+                }
+                is JsonArray -> node.forEach { visitArrays(it, depth + 1) }
+                else -> Unit
+            }
+        }
+        fun visitSingles(node: JsonElement, depth: Int) {
+            if (depth > 6) return
+            when (node) {
+                is JsonObject -> node.forEach { (key, child) ->
+                    val name = key.lowercase()
+                    if (child is JsonPrimitive && child.isString && (name in imageKeys || name in coverKeys)) {
+                        child.content.trim().takeIf(::isHttp)?.let { singles.add(it) }
+                    }
+                    visitSingles(child, depth + 1)
+                }
+                is JsonArray -> node.forEach { visitSingles(it, depth + 1) }
+                else -> Unit
+            }
+        }
+        visitArrays(root, 0)
+        val fromArrays = arrays.distinct().take(MAX_IMAGES)
+        if (fromArrays.isNotEmpty()) return fromArrays
+        visitSingles(root, 0)
+        return singles.distinct().take(MAX_IMAGES)
+    }
+
+    /** 下载返回的全部图片到结果目录，任一张失败则整体失败。 */
+    private fun downloadImages(urls: List<String>, request: ApiRequest, received: File, directory: File,
+                               progress: (ApiStage) -> Unit): ApiMedia {
+        val headers = { url: String ->
+            if (origin(request.url) == origin(url)) request.headers.filterNot { it.first.equals("Content-Type", true) } else emptyList()
+        }
+        val files = ArrayList<File>(urls.size)
+        val total = urls.size
+        for ((index, url) in urls.withIndex()) {
+            check()
+            val target = File(directory, "image_${index + 1}.bin")
+            progress(ApiStage("正在下载第 ${index + 1}/$total 张图片", 0.58f + 0.36f * index / total))
+            val mime = transfer(url, headers(url), null, null, target) { read, length ->
+                val part = if (length > 0) (read.toFloat() / length).coerceIn(0f, 1f) else 0f
+                progress(transferStage("正在下载第 ${index + 1}/$total 张图片", read, length, 0.58f + 0.36f * index / total,
+                        0.58f + 0.36f * (index + part) / total))
+            }
+            check()
+            if (target.length() <= 0 || binaryKind(target, mime) != ApiKind.IMAGE) {
+                target.delete()
+                error("第 ${index + 1} 张图片无法识别")
+            }
+            files.add(target)
+        }
+        received.delete()
+        progress(ApiStage("正在保存结果", 0.96f))
+        return ApiMedia(files.first(), ApiKind.IMAGE, files = files)
     }
 
     /** 没命中常用字段时，按地址特征从响应任意字段里找一个音视频地址。 */
@@ -310,9 +401,10 @@ internal class ApiCall : AiCancellation {
         }
     }
 
-    private fun textResult(text: String, directory: File): ApiMedia = ApiMedia(File(directory, "result.txt").apply {
-        writeText(text, Charsets.UTF_8)
-    }, ApiKind.TEXT, text)
+    private fun textResult(profile: ApiProfile, text: String, directory: File): ApiMedia {
+        val masked = maskSecrets(profile, text)
+        return ApiMedia(File(directory, "result.txt").apply { writeText(masked, Charsets.UTF_8) }, ApiKind.TEXT, masked)
+    }
 
     private fun transfer(initial: String, initialHeaders: List<Pair<String, String>>, body: ByteArray?, contentType: String?, target: File,
                          onRead: (Long, Long) -> Unit = { _, _ -> }): String {
@@ -495,10 +587,16 @@ internal class ApiCall : AiCancellation {
         val raw = value ?: if (text.startsWith("<")) "" else text
         return raw.replace(Regex("\\s+"), " ").take(120)
     }
-    private fun safe(message: String, profile: ApiProfile): String {
-        var result = message.replace(Regex("https?://\\S+"), "[接口地址]")
+    /** 用密钥对应的固定值替换文字里的敏感内容。 */
+    private fun maskSecrets(profile: ApiProfile, text: String): String {
+        var result = text
         profile.parameters.filter { it.secret && it.value.isNotEmpty() }.forEach { result = result.replace(it.value, "[已隐藏]") }
-        return result.replace(Regex("[\\r\\n\\t]"), " ").take(240)
+        return result
+    }
+
+    private fun safe(message: String, profile: ApiProfile): String {
+        val masked = maskSecrets(profile, com.x.core.SecretMask.mask(message.replace(Regex("https?://\\S+"), "[接口地址]")))
+        return masked.replace(Regex("[\\r\\n\\t]"), " ").take(240)
     }
 
     companion object {
@@ -510,5 +608,6 @@ internal class ApiCall : AiCancellation {
         private const val MAX_FILE = 24L * 1024 * 1024
         private const val MAX_JSON = 20L * 1024 * 1024
         private const val MAX_RESULT_TEXT = 400_000
+        private const val MAX_IMAGES = 18
     }
 }

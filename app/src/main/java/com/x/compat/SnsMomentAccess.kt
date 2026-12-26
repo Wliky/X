@@ -6,6 +6,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
+import android.os.Bundle
 import android.os.Parcelable
 import android.os.SystemClock
 import com.x.adapt.wechat.WeChatSymbols
@@ -31,12 +32,24 @@ internal data class SnsSnapshot(
         val id: String,
         val text: String,
         val type: Int,
-        val media: List<SnsMedia>
+        val media: List<SnsMedia>,
+        val link: String = "",
+        val coverUrl: String = "",
+        val title: String = "",
+        val contentUrl: String = "",
+        val nativeContentObj: Any? = null,
+        val musicDataUrl: String = "",
+        val caption: String = "",
+        val desc: String = "",
+        val appId: String = "",
+        val appName: String = ""
 ) {
     val isLive: Boolean get() = type == LIVE_PHOTO || isImage && media.any { it.liveVideo != null }
     val isImage: Boolean get() = type == IMAGE || type == LIVE_PHOTO
     val isVideo: Boolean get() = type == VIDEO || type == VIDEO_ALT
-    val unsupported: Boolean get() = type in UNSUPPORTED_TYPES
+    val isCard: Boolean get() = !isImage && !isVideo
+    val hasCard: Boolean get() = isCard && type in CARD_TYPES && nativeContentObj != null
+    val unsupported: Boolean get() = isCard && !hasCard && text.isBlank() && link.isBlank() && coverUrl.isBlank()
     val hasMedia: Boolean get() = (isImage || isVideo) && media.isNotEmpty()
 
     companion object {
@@ -44,8 +57,24 @@ internal data class SnsSnapshot(
         const val VIDEO = 5
         const val VIDEO_ALT = 15
         const val LIVE_PHOTO = 54
-        val UNSUPPORTED_TYPES = setOf(3, 4, 42, 47, 14, 18, 19, 28, 36)
+        const val LINK_CARD = 3
+        const val FINDER_VIDEO = 28
+        const val FINDER_MEGA = 36
+        val CARD_TYPES = setOf(3, 4, 42, 47, 14, 18, 19, 28, 36)
+        val MUSIC_CARD_TYPES = setOf(4, 42, 47)
+        val FINDER_CARD_TYPES = setOf(FINDER_VIDEO, FINDER_MEGA)
     }
+}
+
+/** 卡片转发的宿主入口。 */
+internal enum class SnsCardRoute { LINK, FINDER, MUSIC, UNSUPPORTED }
+
+/** 卡片类型对应的宿主转发入口。 */
+internal fun SnsSnapshot.cardRoute(): SnsCardRoute = when (type) {
+    SnsSnapshot.LINK_CARD -> SnsCardRoute.LINK
+    in SnsSnapshot.MUSIC_CARD_TYPES -> SnsCardRoute.MUSIC
+    in SnsSnapshot.FINDER_CARD_TYPES -> SnsCardRoute.FINDER
+    else -> SnsCardRoute.UNSUPPORTED
 }
 
 /** 朋友圈媒体对象。 */
@@ -53,7 +82,10 @@ internal data class SnsMedia(
         val id: String,
         val type: Int,
         val native: Any?,
-        val liveVideo: SnsMedia? = null
+        val liveVideo: SnsMedia? = null,
+        val url: String = "",
+        val thumbUrl: String = "",
+        val dataUrl: String = ""
 )
 
 /** 原生朋友圈媒体项及其图片视频关联。 */
@@ -86,8 +118,234 @@ internal object SnsMomentMediaParser {
                 parseMedia(it, false, asLiveVideo = true)
             }
         } else null
-        return SnsMedia(id, type, media, live)
+        val dataUrl = (fields.firstOrNull { it.name == "g" }?.let(::value) as? String)?.trim().orEmpty()
+        val urls = fields.filter { it.type == String::class.java && it.name != "g" }
+                .mapNotNull { (value(it) as? String)?.trim() }
+                .filter { isMediaHttpUrl(it) }
+                .distinct()
+        return SnsMedia(
+                id = id,
+                type = type,
+                native = media,
+                liveVideo = live,
+                url = urls.firstOrNull().orEmpty(),
+                thumbUrl = urls.drop(1).firstOrNull().orEmpty(),
+                dataUrl = dataUrl
+        )
     }
+}
+
+private fun isMediaHttpUrl(value: String): Boolean =
+        value.startsWith("https://", true) || value.startsWith("http://", true)
+
+/** 将 TimeLineObject 转为转发快照，媒体类型保持原样，其余类型降级为文本、链接与封面。 */
+internal object SnsTimelineSnapshotParser {
+    fun parse(timeline: Any): SnsSnapshot? {
+        val contentObj = readField(timeline, field(timeline.javaClass, "ContentObj"))
+        val type = intOf(contentObj?.let { readField(it, field(it.javaClass, "e")) }) ?: 0
+        val desc = (readField(timeline, field(timeline.javaClass, "ContentDesc")) as? String)?.trim().orEmpty()
+        val id = (readField(timeline, field(timeline.javaClass, "Id")) as? String)?.trim().orEmpty()
+        val media = if (contentObj != null) {
+            firstMediaCollection(contentObj).map { SnsMomentMediaParser.parse(it, type) }
+        } else {
+            emptyList()
+        }
+        if (usesMedia(type)) {
+            if (desc.isEmpty() && media.isEmpty()) return null
+            return SnsSnapshot(id, desc, type, media, caption = desc)
+        }
+        val texts = if (contentObj != null) contentTexts(contentObj) else emptyList()
+        val link = findLink(contentObj, timeline)
+        val cover = findCover(media, contentObj, link)
+        val body = buildList {
+            if (desc.isNotEmpty()) add(desc)
+            for (text in texts) if (text != desc && none { it == text }) add(text)
+        }
+        val text = buildList {
+            addAll(body)
+            if (link.isNotEmpty() && none { it == link }) add(link)
+        }.joinToString("\n")
+        val title = chunkText(contentObj, "f")
+        val contentUrl = chunkText(contentObj, "g")
+        val cardDesc = chunkText(contentObj, "d")
+        val native = contentObj?.takeIf { hasNativePayload(it) }
+        if (text.isEmpty() && cover.isEmpty() && native == null) return null
+        return SnsSnapshot(id, text, type, media, link, cover, title, contentUrl, native,
+                media.firstOrNull()?.dataUrl.orEmpty(), desc, cardDesc)
+    }
+
+    private fun chunkText(contentObj: Any?, name: String): String {
+        if (contentObj == null) return ""
+        return (readField(contentObj, field(contentObj.javaClass, name)) as? String)?.trim().orEmpty()
+    }
+
+    private fun hasNativePayload(contentObj: Any): Boolean {
+        for (field in instanceFields(contentObj.javaClass)) {
+            if (field.name == "d" || field.name == "e") continue
+            val value = readField(contentObj, field) ?: continue
+            when (value) {
+                is CharSequence -> if (value.isNotBlank()) return true
+                is Number -> if (value.toLong() != 0L) return true
+                is Boolean -> if (value) return true
+                is Collection<*> -> if (value.isNotEmpty()) return true
+                is Array<*> -> if (value.isNotEmpty()) return true
+                else -> return true
+            }
+        }
+        return false
+    }
+
+    private fun usesMedia(type: Int): Boolean = type == SnsSnapshot.IMAGE || type == SnsSnapshot.LIVE_PHOTO ||
+            type == SnsSnapshot.VIDEO || type == SnsSnapshot.VIDEO_ALT
+
+    private fun contentTexts(contentObj: Any): List<String> =
+            instanceFields(contentObj.javaClass)
+                    .filter { it.type == String::class.java && it.name != "d" && it.name != "m" }
+                    .mapNotNull { (readField(contentObj, it) as? String)?.trim() }
+                    .filter { it.isNotEmpty() && !isHttpUrl(it) }
+                    .distinct()
+
+    private fun firstMediaCollection(contentObj: Any): List<Any> {
+        for (field in instanceFields(contentObj.javaClass)) {
+            if (!Collection::class.java.isAssignableFrom(field.type)) continue
+            val values = (readField(contentObj, field) as? Collection<*>)?.filterNotNull().orEmpty()
+            if (values.isNotEmpty() && values.all { looksLikeMedia(it) }) return values
+        }
+        return emptyList()
+    }
+
+    private fun looksLikeMedia(value: Any): Boolean {
+        val fields = instanceFields(value.javaClass)
+        return fields.any { it.type == String::class.java } &&
+                fields.any { it.type == Int::class.javaPrimitiveType || it.type == Int::class.javaObjectType }
+    }
+
+    private fun findLink(contentObj: Any?, timeline: Any): String {
+        if (contentObj != null) {
+            for (field in instanceFields(contentObj.javaClass)) {
+                if (field.type != String::class.java) continue
+                val value = (readField(contentObj, field) as? String)?.trim().orEmpty()
+                if (isHttpUrl(value)) return value
+            }
+            for (field in instanceFields(contentObj.javaClass)) {
+                if (field.type == String::class.java) continue
+                val value = readField(contentObj, field) ?: continue
+                nestedUrl(value, 1, newIdentitySet(), includeCollections = false) { true }
+                        ?.let { return it }
+            }
+        }
+        val excerpt = (readField(timeline, field(timeline.javaClass, "snsExcerptUrl")) as? String)?.trim().orEmpty()
+        return excerpt.takeIf { isHttpUrl(it) }.orEmpty()
+    }
+
+    private fun findCover(media: List<SnsMedia>, contentObj: Any?, link: String): String {
+        for (item in media) {
+            for (url in listOf(item.thumbUrl, item.url)) {
+                val value = url.trim()
+                if (isCoverUrl(value) && value != link) return value
+            }
+        }
+        if (contentObj != null) {
+            for (field in instanceFields(contentObj.javaClass)) {
+                if (field.type == String::class.java) {
+                    val value = (readField(contentObj, field) as? String)?.trim().orEmpty()
+                    if (isCoverUrl(value) && value != link) return value
+                    continue
+                }
+                val value = readField(contentObj, field) ?: continue
+                nestedUrl(value, 1, newIdentitySet(), includeCollections = true) {
+                    isCoverUrl(it) && it != link
+                }?.let { return it }
+            }
+        }
+        return ""
+    }
+
+    private fun nestedUrl(
+            source: Any,
+            depth: Int,
+            visited: MutableSet<Any>,
+            includeCollections: Boolean,
+            accept: (String) -> Boolean
+    ): String? {
+        if (source is String) {
+            val value = source.trim()
+            return value.takeIf { isHttpUrl(it) && accept(it) }
+        }
+        if (depth > MAX_CARD_URL_DEPTH || !visited.add(source)) return null
+        if (source is Array<*> || source is Collection<*>) {
+            if (!includeCollections) return null
+            val items: Iterable<*> = if (source is Array<*>) source.asIterable() else source as Collection<*>
+            for (item in items) {
+                if (item == null) continue
+                nestedUrl(item, depth + 1, visited, includeCollections, accept)?.let { return it }
+            }
+            return null
+        }
+        if (!isProtoModel(source.javaClass.name)) return null
+        for (field in instanceFields(source.javaClass)) {
+            val value = readField(source, field) ?: continue
+            if (value is Number || value is Boolean) continue
+            nestedUrl(value, depth + 1, visited, includeCollections, accept)?.let { return it }
+        }
+        return null
+    }
+
+    private fun isProtoModel(name: String): Boolean =
+            name.startsWith("ci5.") || name.startsWith("com.tencent.mm.protocal.protobuf.")
+
+    private fun isCoverUrl(value: String): Boolean {
+        if (!isHttpUrl(value)) return false
+        val lower = value.lowercase()
+        if (lower.contains("snsvideodownload") || lower.contains(".mp4")) return false
+        return lower.contains("qpic.cn") || lower.contains("mmbiz") || lower.contains("qlogo") ||
+                IMAGE_EXTENSION.containsMatchIn(lower)
+    }
+
+    private fun isHttpUrl(value: String): Boolean =
+            value.startsWith("https://", true) || value.startsWith("http://", true)
+
+    private fun intOf(value: Any?): Int? = (value as? Number)?.toInt()
+
+    private fun field(clazz: Class<*>, name: String): Field? {
+        var current: Class<*>? = clazz
+        while (current != null && current != Any::class.java) {
+            try {
+                return current.getDeclaredField(name).also { it.isAccessible = true }
+            } catch (_: Throwable) {
+                current = current.superclass
+            }
+        }
+        return null
+    }
+
+    private fun readField(target: Any?, field: Field?): Any? {
+        if (field == null) return null
+        return try {
+            field.isAccessible = true
+            field.get(target)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun instanceFields(clazz: Class<*>): List<Field> {
+        val result = ArrayList<Field>()
+        var current: Class<*>? = clazz
+        while (current != null && current != Any::class.java) {
+            for (field in current.declaredFields) {
+                if (Modifier.isStatic(field.modifiers) || field.isSynthetic) continue
+                result.add(field)
+            }
+            current = current.superclass
+        }
+        return result
+    }
+
+    private fun newIdentitySet(): MutableSet<Any> = Collections.newSetFromMap(IdentityHashMap())
+
+    private const val MAX_CARD_URL_DEPTH = 2
+    private val IMAGE_EXTENSION = Regex("""\.(jpg|jpeg|png|webp|gif)(\?|&|$)""")
 }
 
 /** 落盘后的图片或实况封面。 */
@@ -134,28 +392,41 @@ internal class SnsMomentAccess(
     private val videoThumbPath: Method? by lazy { accessible(context.target("sns_video_thumb_path")) }
     private val mediaFilePath: Method? by lazy { accessible(context.target("sns_media_file_path")) }
     private val bigName: Method? by lazy { accessible(context.target("sns_big_name")) }
+    private val thumbName: Method? by lazy { accessible(context.target("sns_thumb_name")) }
     private val snsStringId: Method? by lazy { accessible(context.target("sns_string_id")) }
     private val cdnMediaId: Method? by lazy { accessible(context.target("sns_video_cdn_media_id")) }
+    private val musicShareXml: Method? by lazy { accessible(context.target("sns_music_share_xml")) }
+    private val appmsgXml: Method? by lazy { accessible(context.target("sns_appmsg_xml_serialize")) }
+    private val finderCardXml: Method? by lazy { accessible(context.target("sns_finder_card_xml")) }
+    private val finderFeedSerializer: Method? by lazy { accessible(context.target("sns_finder_feed_xml")) }
+    private val musicPluginClass: Class<*>? by lazy {
+        runCatching { Class.forName("com.tencent.mm.pluginsdk.ui.tools.i0", false, loader) }.getOrNull()
+    }
 
     /** 解析动态：优先读 SnsInfo 的 TimeLineObject，解析不到时沿视图对象图查找。 */
     fun snapshot(info: Any?, anchor: Any?): SnsSnapshot? {
         val timeline = timelineOf(info) ?: findTimeline(anchor, newIdentitySet(), 0) ?: return null
-        val base = snapshotFromTimeline(timeline) ?: return null
-        if (base.id.isNotBlank() || info == null) return base
+        val base = SnsTimelineSnapshotParser.parse(timeline) ?: return null
+        val appInfo = readField(timeline, field(timeline.javaClass, "AppInfo"))
+        val appId = (appInfo?.let { readField(it, field(it.javaClass, "d")) } as? String)?.trim().orEmpty()
+        val appName = (appInfo?.let { readField(it, field(it.javaClass, "f")) } as? String)?.trim().orEmpty()
+        val enriched = base.copy(appId = appId, appName = appName)
+        if (enriched.id.isNotBlank() || info == null) return enriched
         val stringId = try {
             (snsStringId?.invoke(null, info) as? String)?.trim().orEmpty()
         } catch (_: Throwable) {
             ""
         }
-        return if (stringId.isEmpty()) base else base.copy(id = stringId)
+        return if (stringId.isEmpty()) enriched else enriched.copy(id = stringId)
     }
 
     /** 动态是否具备可转发内容。 */
     fun unsupportedReason(snapshot: SnsSnapshot): String? = when {
-        snapshot.unsupported -> "该类型暂不支持转发"
         snapshot.isImage && snapshot.media.isEmpty() -> "未找到朋友圈图片"
         snapshot.isVideo && snapshot.media.isEmpty() -> "未找到朋友圈视频"
-        !snapshot.hasMedia && snapshot.text.isBlank() -> "这条动态没有可转发的内容"
+        snapshot.isImage || snapshot.isVideo -> null
+        snapshot.hasCard -> null
+        snapshot.unsupported -> "这条动态没有可转发的内容"
         else -> null
     }
 
@@ -401,7 +672,10 @@ internal class SnsMomentAccess(
             null
         } finally {
             bitmap?.recycle()
-            runCatching { retriever.release() }
+            try {
+                retriever.release()
+            } catch (_: Throwable) {
+            }
         }
     }
 
@@ -508,21 +782,29 @@ internal class SnsMomentAccess(
     /** 删除本次任务落盘的临时文件与中断残留。 */
     fun cleanup() {
         synchronized(created) {
-            for (file in created) runCatching { file.delete() }
+            for (file in created) {
+                try {
+                    file.delete()
+                } catch (_: Throwable) {
+                }
+            }
             created.clear()
         }
     }
 
-    /** 启动朋友圈编辑页，交给用户确认发布。 */
-    fun startEditor(activity: Activity, prepared: PreparedForward, text: String, withMedia: Boolean) {
-        val intent = Intent()
-        intent.setClassName(activity.packageName, SNS_UPLOAD_UI)
+    /** 启动朋友圈编辑页。 */
+    fun startEditor(
+            activity: Activity,
+            prepared: PreparedForward,
+            text: String,
+            withMedia: Boolean
+    ) {
         if (!withMedia) {
-            intent.putExtra("Ksnsupload_type", 9)
-            intent.putExtra("Kdescription", text)
-            activity.startActivity(intent)
+            startTextEditor(activity, text)
             return
         }
+        val intent = Intent()
+        intent.setClassName(activity.packageName, SNS_UPLOAD_UI)
         if (prepared.video.isNotEmpty()) {
             intent.putExtra("Ksnsupload_type", 14)
             intent.putExtra("KSightPath", prepared.video)
@@ -551,6 +833,509 @@ internal class SnsMomentAccess(
         intent.putExtra("Kdescription", text)
         activity.startActivity(intent)
     }
+
+    private fun startTextEditor(activity: Activity, text: String) {
+        val intent = Intent()
+        intent.setClassName(activity.packageName, SNS_UPLOAD_UI)
+        intent.putExtra("Ksnsupload_type", 9)
+        intent.putExtra("Kdescription", text)
+        activity.startActivity(intent)
+    }
+
+    private fun cardEditorIntent(activity: Activity): Intent = Intent().setClassName(activity.packageName, SNS_UPLOAD_UI)
+
+    /** 读取卡片封面本地缓存图字节，优先原图再缩略图；没有缓存返回 null。 */
+    fun cardCoverBytes(snapshot: SnsSnapshot): ByteArray? {
+        val media = snapshot.media.firstOrNull() ?: return null
+        val nativeObj = media.native ?: return null
+        val rootMethod = accPath ?: return null
+        val dirMethod = mediaFilePath ?: return null
+        if (rootMethod.parameterTypes.isNotEmpty() || dirMethod.parameterTypes.size != 2) return null
+        return try {
+            val root = rootMethod.invoke(null) as? String ?: return null
+            val dir = dirMethod.invoke(null, root, media.id) as? String ?: return null
+            val names = ArrayList<String>(2)
+            for (method in listOf(bigName, thumbName)) {
+                if (method == null) continue
+                if (method.parameterTypes.size != 1 || !method.parameterTypes[0].isInstance(nativeObj)) continue
+                (method.invoke(null, nativeObj) as? String)
+                        ?.takeIf { it.isNotBlank() }?.let(names::add)
+            }
+            for (name in names) {
+                val bytes = readSmallFile(dir + name) ?: continue
+                if (bytes.isNotEmpty()) return bytes
+            }
+            null
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun readSmallFile(path: String): ByteArray? {
+        val input = openSource(path) ?: return null
+        return try {
+            input.use { it.readBytes() }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /** 卡片好友转发参数：链接走原生选人页，其余按类型生成原生应用消息。 */
+    fun cardForwardExtras(snapshot: SnsSnapshot): Map<String, Any>? = when (snapshot.cardRoute()) {
+        SnsCardRoute.LINK -> linkCardSelectionExtras(snapshot)
+        SnsCardRoute.MUSIC -> musicCardForward(snapshot)
+        SnsCardRoute.FINDER -> finderCardForward(snapshot)
+        else -> null
+    }
+
+    private fun linkCardSelectionExtras(snapshot: SnsSnapshot): Map<String, Any>? {
+        val url = snapshot.contentUrl.ifBlank { snapshot.link }.trim()
+        if (!isHttpUrl(url)) return null
+        val title = snapshot.title.ifBlank { url }
+        val cover = if (isHttpUrl(snapshot.coverUrl)) snapshot.coverUrl else ""
+        val params = HashMap<String, Any>()
+        params["url"] = url
+        params["title"] = title
+        params["img_url"] = cover
+        params["desc"] = snapshot.desc
+        params["item_show_type"] = 0L
+        params["coverPicImageUrl"] = cover
+        params["coverPicWidth"] = 0.0
+        params["coverPicHeight"] = 0.0
+        params["picCount"] = 0L
+        params["srcUserName"] = ""
+        return linkedMapOf(
+                "Select_Conv_Type" to 0x23,
+                "scene_from" to 0x14,
+                "mutil_select_is_ret" to true,
+                "Retr_Msg_Type" to 2,
+                "webview_params" to params,
+                "ForwardParams_DisableEnterChattingSnackBar" to true
+        )
+    }
+
+    /** 选人确认后给每个好友发送链接卡片，可选附带动态文案。 */
+    fun sendLinkCard(snapshot: SnsSnapshot, recipients: List<String>, withCaption: Boolean = true): Boolean {
+        val url = snapshot.contentUrl.ifBlank { snapshot.link }.trim()
+        if (!isHttpUrl(url) || recipients.isEmpty()) return false
+        val xml = linkCardXml(snapshot, url)
+        val sender = com.x.feature.wechat.QuoteReplay.sender(loader) ?: run {
+            XLog.w(TAG, "链接卡片发送入口未命中")
+            return false
+        }
+        var sent = false
+        for (target in recipients) {
+            val ok = runCatching {
+                val appMsg = com.x.feature.wechat.QuoteReplay.parse(sender.parameterTypes[0], xml)
+                    ?: throw IllegalStateException("链接卡片 XML 解析失败")
+                val args = com.x.feature.wechat.QuoteReplay.arguments(
+                        sender, appMsg, target, "X_sns_" + System.currentTimeMillis())
+                val result = sender.invoke(null, *args)
+                val code = ((result as? android.util.Pair<*, *>)?.first as? Number)?.toInt() ?: -1
+                if (code != 0) throw IllegalStateException("微信发送返回 code=$code")
+                true
+            }.getOrElse {
+                XLog.w(TAG, "链接卡片发送失败：" + XLog.errorType(it))
+                false
+            }
+            if (ok) sent = true
+            if (withCaption && snapshot.caption.isNotBlank() && !sendTextEvent(target, snapshot.caption)) {
+                XLog.w(TAG, "链接文案发送失败")
+            }
+        }
+        return sent
+    }
+
+    /** 仅文案转发：只发送动态文案文字，不发链接。 */
+    fun sendLinkText(snapshot: SnsSnapshot, recipients: List<String>): Boolean {
+        val text = snapshot.caption.trim()
+        if (text.isEmpty() || recipients.isEmpty()) return false
+        var sent = false
+        for (target in recipients) {
+            if (sendTextEvent(target, text)) sent = true
+        }
+        return sent
+    }
+
+    /** 链接卡片应用消息：封面、标题、副标题与底部来源。 */
+    private fun linkCardXml(snapshot: SnsSnapshot, url: String): String {
+        val title = escapeXml(sanitizeXml(snapshot.title.ifBlank { url }))
+        val desc = escapeXml(sanitizeXml(snapshot.desc))
+        val rawCover = snapshot.coverUrl.trim()
+        val cover = escapeXml(sanitizeXml(
+                if (rawCover.startsWith("http://")) "https://" + rawCover.removePrefix("http://") else rawCover))
+        val appId = escapeXml(sanitizeXml(snapshot.appId))
+        val appName = escapeXml(sanitizeXml(snapshot.appName))
+        val link = escapeXml(url)
+        return buildString {
+            append("<msg><appmsg appid=\"").append(appId).append("\" sdkver=\"0\">")
+            append("<title>").append(title).append("</title>")
+            append("<des>").append(desc).append("</des>")
+            append("<action>view</action><type>5</type><showtype>0</showtype>")
+            append("<content></content><url>").append(link).append("</url>")
+            append("<lowurl>").append(link).append("</lowurl>")
+            append("<dataurl></dataurl><lowdataurl></lowdataurl>")
+            append("<recorditem><![CDATA[]]></recorditem><thumburl>").append(cover).append("</thumburl>")
+            append("<extinfo></extinfo>")
+            append("<sourceusername></sourceusername><sourcedisplayname>").append(appName).append("</sourcedisplayname>")
+            append("<commenturl></commenturl>")
+            append("<appattach><totallen>0</totallen><attachid></attachid><fileext></fileext></appattach>")
+            append("</appmsg>")
+            if (appId.isNotEmpty() || appName.isNotEmpty()) {
+                append("<appinfo><version>1</version><appid>").append(appId).append("</appid>")
+                append("<appname>").append(appName).append("</appname></appinfo>")
+            }
+            append("</msg>")
+        }
+    }
+
+    private fun sanitizeXml(value: String): String = buildString(value.length) {
+        for (char in value) {
+            if (char == '\n' || char == '\r' || char == '\t' || char >= ' ') append(char)
+        }
+    }
+
+    private fun escapeXml(value: String): String = value
+            .replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+            .replace("\"", "&quot;")
+            .replace("'", "&apos;")
+
+    private fun sendTextEvent(target: String, text: String): Boolean {
+        val event = runCatching {
+            Class.forName("com.tencent.mm.autogen.events.SendMsgEvent", false, loader)
+                .getDeclaredConstructor().newInstance()
+        }.getOrNull() ?: return false
+        val args = readField(event, field(event.javaClass, "g")) ?: return false
+        val filled = setNamedField(args, "a", target) &&
+                setNamedField(args, "b", text) &&
+                setNamedField(args, "c", 1) &&
+                setNamedField(args, "d", 0)
+        if (!filled) return false
+        val dispatch = findNoArgMethod(event.javaClass) { it.name == "e" } ?: return false
+        return runCatching { dispatch.invoke(event) as? Boolean ?: false }.getOrDefault(false)
+    }
+
+    private fun finderCardForward(snapshot: SnsSnapshot): Map<String, Any>? {
+        val content = snapshot.nativeContentObj ?: return null
+        val share = readField(content, field(content.javaClass, "o")) ?: return null
+        val builder = finderCardXml ?: return null
+        val parameter = builder.parameterTypes.singleOrNull() ?: return null
+        if (!parameter.isInstance(share)) return null
+        val built = runCatching {
+            val receiver = if (Modifier.isStatic(builder.modifiers)) null else singleton(builder.declaringClass)
+            builder.invoke(receiver, share)
+        }.getOrNull() ?: return null
+        val xml = serializeAppMessage(built) ?: return null
+        if (!xml.contains("<msg>")) return null
+        return nativeCardExtras(xml, 18) + mapOf(
+                "Retr_finder_in_stream" to true,
+                "scene_from" to 0x14,
+                "ForwardParams_ReportFromScene" to 14
+        )
+    }
+
+    private fun musicCardForward(snapshot: SnsSnapshot): Map<String, Any>? {
+        val url = snapshot.contentUrl.ifBlank { snapshot.link }.trim()
+        if (!isHttpUrl(url)) return null
+        val xs4 = musicShareObject(snapshot) ?: return null
+        val cover = xs4String(xs4, 16).ifBlank { snapshot.coverUrl }
+        val message = newAppMessage(0x5c) ?: return null
+        val title = xs4String(xs4, 14).ifBlank { snapshot.title }.ifBlank { url }
+        val singer = xs4String(xs4, 4).ifBlank { snapshot.desc }
+        setNamedField(message, "f", title)
+        if (singer.isNotBlank()) setNamedField(message, "g", singer)
+        setNamedField(message, "d", "")
+        setNamedField(message, "k", url)
+        setNamedField(message, "W", snapshot.musicDataUrl.ifBlank { url })
+        val plugin = newMusicPlugin(xs4, cover) ?: return null
+        if (!attachAppPlugin(message, plugin)) return null
+        val xml = serializeAppMessage(message) ?: run {
+            XLog.w(TAG, "音乐卡片序列化失败")
+            return null
+        }
+        if (!xml.contains("<msg>")) {
+            XLog.w(TAG, "音乐卡片缺少消息节点")
+            return null
+        }
+        if (!xml.contains("<musicShareItem>")) {
+            XLog.w(TAG, "音乐卡片缺少插件节点")
+            return null
+        }
+        val extras = HashMap<String, Any>(nativeCardExtras(xml, 2))
+        extras["ForwardParams_ReportFromScene"] = 0x13
+        extras["ForwardParams_EnableContentClick"] = false
+        if (isHttpUrl(cover)) extras["Retr_Msg_thumb_url"] = cover
+        return extras
+    }
+
+    private fun nativeCardExtras(xml: String, msgType: Int): Map<String, Any> = linkedMapOf(
+            "Retr_Msg_Type" to msgType,
+            "Retr_Msg_content" to xml,
+            "Multi_Retr" to true,
+            "Retr_go_to_chattingUI" to false,
+            "Retr_show_success_tips" to true
+    )
+
+    private fun newAppMessage(type: Int): Any? {
+        val clazz = appmsgXml?.parameterTypes?.getOrNull(0) ?: return null
+        val message = runCatching { clazz.getDeclaredConstructor().newInstance() }.getOrNull() ?: return null
+        if (!setNamedField(message, "i", type)) return null
+        return message
+    }
+
+    private fun serializeAppMessage(message: Any): String? {
+        val serializer = appmsgXml ?: return null
+        val types = serializer.parameterTypes
+        if (types.size != 3 || !types[0].isInstance(message)) return null
+        return runCatching { serializer.invoke(null, message, null, null) as? String }.getOrNull()
+    }
+
+    private fun newMusicPlugin(xs4: Any, cover: String): Any? {
+        val pluginBase = appmsgXml?.parameterTypes?.getOrNull(2) ?: return null
+        val pluginClass = musicPluginClass ?: return null
+        if (!pluginBase.isAssignableFrom(pluginClass)) return null
+        val plugin = runCatching { pluginClass.getDeclaredConstructor().newInstance() }.getOrNull() ?: return null
+        val albumCover = xs4String(xs4, 16).ifBlank { cover }
+        val fields = linkedMapOf<String, Any>(
+                "b" to albumCover,
+                "c" to xs4String(xs4, 15),
+                "d" to xs4String(xs4, 0),
+                "e" to xs4String(xs4, 1),
+                "g" to xs4String(xs4, 3),
+                "o" to xs4String(xs4, 12),
+                "p" to xs4String(xs4, 11),
+                "q" to xs4String(xs4, 17),
+                "n" to xs4Int(xs4, 10),
+                "h" to xs4String(xs4, 4),
+                "i" to xs4String(xs4, 5),
+                "l" to xs4String(xs4, 9),
+                "j" to xs4String(xs4, 7),
+                "k" to xs4Long(xs4, 8).toString(),
+                "f" to albumCover,
+                "m" to xs4String(xs4, 6),
+                "r" to xs4Int(xs4, 18),
+                "s" to xs4String(xs4, 19),
+                "t" to xs4String(xs4, 20),
+                "u" to ""
+        )
+        for ((name, value) in fields) setNamedField(plugin, name, value)
+        return plugin
+    }
+
+    private fun attachAppPlugin(message: Any, plugin: Any): Boolean {
+        val method = findSingleArgMethod(message.javaClass, "f", plugin.javaClass)
+        if (method != null) {
+            return runCatching {
+                method.invoke(message, plugin)
+                true
+            }.getOrDefault(false)
+        }
+        val map = instanceFields(message.javaClass)
+                .firstOrNull { Map::class.java.isAssignableFrom(it.type) }
+                ?.let { readField(message, it) as? MutableMap<Any?, Any?> } ?: return false
+        return runCatching {
+            map[plugin.javaClass] = plugin
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun findSingleArgMethod(clazz: Class<*>, name: String, arg: Class<*>): Method? {
+        var current: Class<*>? = clazz
+        while (current != null && current != Any::class.java) {
+            current.declaredMethods.firstOrNull {
+                it.name == name && it.parameterTypes.size == 1 &&
+                        it.parameterTypes[0].isAssignableFrom(arg) && it.returnType == Void.TYPE
+            }?.let {
+                it.isAccessible = true
+                return it
+            }
+            current = current.superclass
+        }
+        return null
+    }
+
+    private fun setNamedField(target: Any, name: String, value: Any?): Boolean {
+        val field = field(target.javaClass, name) ?: return false
+        return writeField(field, target, value)
+    }
+
+    /** 链接卡片分享到朋友圈：以链接 widget 参数预填编辑器。 */
+    fun startLinkCardEditor(activity: Activity, snapshot: SnsSnapshot): Boolean {
+        val url = snapshot.contentUrl.ifBlank { snapshot.link }.trim()
+        if (!isHttpUrl(url)) return false
+        val intent = cardEditorIntent(activity)
+        intent.putExtra("Ksnsupload_type", 1)
+        intent.putExtra("Ksnsupload_link", url)
+        intent.putExtra("Ksnsupload_title", snapshot.title.ifBlank { url })
+        if (snapshot.desc.isNotBlank()) intent.putExtra("ksnsupload_link_desc", snapshot.desc)
+        val coverBytes = cardCoverBytes(snapshot)
+        if (coverBytes != null) intent.putExtra("Ksnsupload_imgbuf", coverBytes)
+        if (isHttpUrl(snapshot.coverUrl)) intent.putExtra("Ksnsupload_imgurl", snapshot.coverUrl)
+        intent.putExtra("Ksnsupload_width", 0x280)
+        intent.putExtra("Ksnsupload_height", 0x280)
+        intent.putExtra("Ksnsupload_source", 4)
+        intent.putExtra("sns_upload_is_show_dialog", true)
+        intent.putExtra("ShareUrlOpen", url)
+        intent.putExtra("ShareUrlOriginal", url)
+        if (snapshot.caption.isNotBlank()) intent.putExtra("Kdescription", snapshot.caption)
+        activity.startActivity(intent)
+        return true
+    }
+
+    /** 视频号卡片分享到朋友圈：以宿主序列化的 finderFeed XML 预填编辑器。 */
+    fun startFinderCardEditor(activity: Activity, snapshot: SnsSnapshot): Boolean {
+        val xml = serializeFinderFeed(snapshot) ?: return false
+        val content = snapshot.nativeContentObj ?: return false
+        val share = readField(content, field(content.javaClass, "o")) ?: return false
+        val type = when {
+            xs4Int(share, 25) and 4 != 0 -> 38
+            xs4Int(share, 31) == 2 -> 45
+            else -> 17
+        }
+        val link = xs4String(share, 0)
+        val intent = cardEditorIntent(activity)
+        intent.putExtra("Ksnsupload_type", type)
+        intent.putExtra("ksnsupload_finder_object_xml", xml)
+        if (link.isNotBlank()) intent.putExtra("Ksnsupload_link", link)
+        if (type == 45) {
+            val title = runCatching { appContext.getString(0x7f103d79) }.getOrNull()
+                    ?.takeIf { it.isNotBlank() } ?: snapshot.title
+            if (title.isNotBlank()) intent.putExtra("Ksnsupload_title", title)
+        }
+        intent.putExtra("need_result", true)
+        intent.putExtra("sns_upload_is_show_dialog", true)
+        if (snapshot.caption.isNotBlank()) intent.putExtra("Kdescription", snapshot.caption)
+        activity.startActivity(intent)
+        return true
+    }
+
+    private fun serializeFinderFeed(snapshot: SnsSnapshot): String? {
+        val content = snapshot.nativeContentObj ?: return null
+        val share = readField(content, field(content.javaClass, "o")) ?: return null
+        val serializer = finderFeedSerializer ?: return null
+        if (serializer.parameterTypes.singleOrNull()?.isInstance(share) != true) return null
+        return runCatching { serializer.invoke(null, share) as? String }.getOrNull()
+                ?.takeIf { it.contains("<finderFeed>") }
+    }
+
+    private fun singleton(clazz: Class<*>): Any? {
+        for (field in clazz.declaredFields) {
+            if (!Modifier.isStatic(field.modifiers) || !clazz.isAssignableFrom(field.type)) continue
+            field.isAccessible = true
+            val value = field.get(null) ?: continue
+            if (clazz.isInstance(value)) return value
+        }
+        return null
+    }
+
+    /** 音乐卡片预填朋友圈编辑页，封面只引用远程地址。 */
+    fun startMusicCardEditor(activity: Activity, snapshot: SnsSnapshot): Boolean {
+        val url = snapshot.contentUrl.ifBlank { snapshot.link }.trim()
+        if (!isHttpUrl(url)) return false
+        val xs4 = musicShareObject(snapshot)
+        val albumCoverUrl = xs4String(xs4, 16).ifBlank { snapshot.coverUrl }
+        val timeline = musicTimeline(url, xs4, snapshot, albumCoverUrl) ?: return false
+        val shareXml = xs4?.let {
+            runCatching { musicShareXml?.invoke(null, it) as? String }.getOrNull()
+                    ?.takeIf { text -> text.contains("<musicShareItem>") }
+        }
+        val intent = cardEditorIntent(activity)
+        intent.putExtra("Ksnsupload_timeline", timeline)
+        if (isHttpUrl(albumCoverUrl)) intent.putExtra("music_mv_cover_url", albumCoverUrl)
+        val listenId = xs4String(xs4, 20)
+        if (listenId.isNotBlank()) intent.putExtra("Ksnsupload_musicid", listenId)
+        val appName = runCatching { appContext.getString(0x7f1012cd) }.getOrNull()
+                ?.takeIf { it.isNotBlank() } ?: "微信"
+        intent.putExtra("Ksnsupload_appname", appName)
+        if (!shareXml.isNullOrBlank()) intent.putExtra("Ksnsupload_music_share_object_xml", shareXml)
+        intent.putExtra("Ksnsupload_type", 0x25)
+        intent.putExtra("need_result", true)
+        intent.putExtra("Ksnsupload_source", 1)
+        if (snapshot.caption.isNotBlank()) intent.putExtra("Kdescription", snapshot.caption)
+        activity.startActivity(intent)
+        return true
+    }
+
+    private fun musicTimeline(url: String, xs4: Any?, snapshot: SnsSnapshot, albumCoverUrl: String): Bundle? {
+        val music = runCatching {
+            val clazz = Class.forName("com.tencent.mm.opensdk.modelmsg.WXMusicVideoObject", false, loader)
+            clazz.getDeclaredConstructor().newInstance()
+        }.getOrNull() ?: return null
+        setNamedField(music, "musicUrl", url)
+        setNamedField(music, "musicDataUrl", snapshot.musicDataUrl.ifBlank { url })
+        val singer = if (xs4 != null) xs4String(xs4, 4) else ""
+        setNamedField(music, "singerName", singer)
+        val lyric = xs4?.let { xs4String(it, 15) }?.takeIf { it.isNotEmpty() }
+        setNamedField(music, "songLyric", lyric)
+        setNamedField(music, "albumName", xs4?.let { xs4String(it, 5) } ?: "")
+        setNamedField(music, "musicGenre", xs4?.let { xs4String(it, 7) } ?: "")
+        setNamedField(music, "issueDate", xs4?.let { xs4Long(it, 8) } ?: 0L)
+        setNamedField(music, "identification", xs4?.let { xs4String(it, 9) } ?: "")
+        setNamedField(music, "duration", xs4?.let { xs4Int(it, 10) } ?: 0)
+        val vip = runCatching {
+            Class.forName("com.tencent.mm.opensdk.modelmsg.WXMusicVipInfo", false, loader)
+                    .getDeclaredConstructor().newInstance()
+        }.getOrNull()
+        if (vip != null) {
+            setNamedField(vip, "musicId", xs4?.let { xs4String(it, 11) } ?: "")
+            setNamedField(music, "musicVipInfo", vip)
+        }
+        val media = runCatching {
+            Class.forName("com.tencent.mm.opensdk.modelmsg.WXMediaMessage", false, loader)
+                    .getDeclaredConstructor().newInstance()
+        }.getOrNull() ?: return null
+        setNamedField(media, "mediaObject", music)
+        setNamedField(media, "title", xs4String(xs4, 14).ifBlank { snapshot.title })
+        setNamedField(media, "description", singer)
+        setNamedField(media, "thumbData", null)
+        setNamedField(media, "messageExt", xs4?.let { xs4String(it, 6) } ?: "")
+        val reqClass = runCatching {
+            Class.forName("com.tencent.mm.opensdk.modelmsg.SendMessageToWX\$Req", false, loader)
+        }.getOrNull() ?: return null
+        val req = runCatching { reqClass.getDeclaredConstructor().newInstance() }.getOrNull() ?: return null
+        setNamedField(req, "message", media)
+        val bundle = Bundle()
+        val converted = runCatching {
+            reqClass.getMethod("toBundle", Bundle::class.java).apply { isAccessible = true }.invoke(req, bundle)
+            true
+        }.getOrDefault(false)
+        return bundle.takeIf { converted }
+    }
+
+    private fun musicShareObject(snapshot: SnsSnapshot): Any? {
+        val serializer = musicShareXml ?: return null
+        val xs4Type = serializer.parameterTypes.singleOrNull() ?: return null
+        val native = snapshot.nativeContentObj ?: return null
+        return instanceFields(native.javaClass)
+                .firstOrNull { xs4Type.isAssignableFrom(it.type) }
+                ?.let { readField(native, it) }
+                ?.takeIf { xs4Type.isInstance(it) }
+    }
+
+    private fun xs4Method(xs4: Any, name: String): Method? {
+        var current: Class<*>? = xs4.javaClass
+        while (current != null && current != Any::class.java) {
+            current.declaredMethods.firstOrNull {
+                it.name == name && it.parameterTypes.contentEquals(arrayOf(Integer.TYPE))
+            }?.let {
+                it.isAccessible = true
+                return it
+            }
+            current = current.superclass
+        }
+        return null
+    }
+
+    private fun xs4String(xs4: Any?, index: Int): String =
+            runCatching { xs4?.let { xs4Method(it, "getString")?.invoke(it, index) as? String } }.getOrNull().orEmpty()
+
+    private fun xs4Long(xs4: Any?, index: Int): Long =
+            runCatching { xs4?.let { xs4Method(it, "getLong")?.invoke(it, index) as? Long } }.getOrNull() ?: 0L
+
+    private fun xs4Int(xs4: Any?, index: Int): Int =
+            runCatching { xs4?.let { xs4Method(it, "getInteger")?.invoke(it, index) as? Int } }.getOrNull() ?: 0
 
     private fun buildMediaItems(images: List<PreparedImage>): ArrayList<Parcelable> {
         val imageClass = Class.forName(GALLERY_IMAGE_ITEM, false, loader)
@@ -605,52 +1390,6 @@ internal class SnsMomentAccess(
         }
         return false
     }
-
-    private fun snapshotFromTimeline(timeline: Any): SnsSnapshot? {
-        val contentObj = readField(timeline, field(timeline.javaClass, "ContentObj"))
-        val type = intOf(contentObj?.let { readField(it, field(it.javaClass, "e")) }) ?: 0
-        val desc = (readField(timeline, field(timeline.javaClass, "ContentDesc")) as? String).orEmpty()
-        val id = (readField(timeline, field(timeline.javaClass, "Id")) as? String)?.trim().orEmpty()
-        val media = if (contentObj != null) {
-            firstMediaCollection(contentObj).map { SnsMomentMediaParser.parse(it, type) }
-        } else {
-            emptyList()
-        }
-        val fallbackText = if (desc.isBlank() && !snapshotTypeUsesMedia(type) && contentObj != null) {
-            directStringValues(contentObj)
-                    .filter { it.isNotBlank() && !isHttpUrl(it) }
-                    .distinct()
-                    .joinToString("\n")
-        } else {
-            desc
-        }
-        if (fallbackText.isBlank() && media.isEmpty()) return null
-        return SnsSnapshot(id, fallbackText, type, media)
-    }
-
-    private fun snapshotTypeUsesMedia(type: Int): Boolean = type == SnsSnapshot.IMAGE || type == SnsSnapshot.LIVE_PHOTO ||
-            type == SnsSnapshot.VIDEO || type == SnsSnapshot.VIDEO_ALT
-
-    private fun firstMediaCollection(contentObj: Any): List<Any> {
-        for (field in instanceFields(contentObj.javaClass)) {
-            if (!Collection::class.java.isAssignableFrom(field.type)) continue
-            val values = (readField(contentObj, field) as? Collection<*>)?.filterNotNull().orEmpty()
-            if (values.isNotEmpty() && values.all { looksLikeMedia(it) }) return values
-        }
-        return emptyList()
-    }
-
-    private fun looksLikeMedia(value: Any): Boolean {
-        val fields = instanceFields(value.javaClass)
-        return fields.any { it.type == String::class.java } &&
-                fields.any { it.type == Integer.TYPE || it.type == Integer::class.java }
-    }
-
-    private fun directStringValues(source: Any): List<String> =
-            instanceFields(source.javaClass).mapNotNull { field ->
-                if (field.type != String::class.java) null
-                else (readField(source, field) as? String)?.trim()
-            }
 
     private fun timelineOf(info: Any?): Any? {
         if (info == null) return null
@@ -727,7 +1466,10 @@ internal class SnsMomentAccess(
         } catch (_: Throwable) {
             null
         } finally {
-            runCatching { retriever.release() }
+            try {
+                retriever.release()
+            } catch (_: Throwable) {
+            }
         }
     }
 
@@ -747,11 +1489,19 @@ internal class SnsMomentAccess(
     }
 
     private fun delete(path: String) {
-        runCatching { File(path).delete() }
+        try {
+            File(path).delete()
+        } catch (_: Throwable) {
+        }
     }
 
     private fun accessible(method: Method?): Method? {
-        if (method != null) runCatching { method.isAccessible = true }
+        if (method != null) {
+            try {
+                method.isAccessible = true
+            } catch (_: Throwable) {
+            }
+        }
         return method
     }
 
@@ -831,8 +1581,6 @@ internal class SnsMomentAccess(
         }
         return null
     }
-
-    private fun intOf(value: Any?): Int? = (value as? Number)?.toInt()
 
     private fun isHttpUrl(value: String): Boolean =
             value.startsWith("https://", true) || value.startsWith("http://", true)

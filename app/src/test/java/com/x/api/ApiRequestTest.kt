@@ -18,11 +18,11 @@ class ApiRequestTest {
         assertTrue(request.headers.isEmpty())
     }
 
-    @Test fun independentVoiceFieldsCanUseInputsAndDefaultsWithoutChangingOtherValues() {
-        val tone = ApiParameter(name = "tone", source = ApiSource.INPUT, value = "soft")
-        val voice = ApiParameter(name = "voice_no", source = ApiSource.INPUT, type = ApiType.INTEGER, value = "5")
+    @Test fun inputFieldsWithoutValuesAreOmitted() {
+        val tone = ApiParameter(name = "tone", source = ApiSource.INPUT)
+        val voice = ApiParameter(name = "voice_no", source = ApiSource.INPUT, type = ApiType.INTEGER)
         val request = ApiRequest.build(profile(ApiParameter(name = "text", value = "正文"), tone, voice), mapOf(voice.id to "8"))
-        assertEquals("text=正文&tone=soft&voice_no=8", URLDecoder.decode(request.url.substringAfter('?'), "UTF-8"))
+        assertEquals("text=正文&voice_no=8", URLDecoder.decode(request.url.substringAfter('?'), "UTF-8"))
     }
 
     @Test fun nestedJsonPreservesTypesArraysAndEscapedText() {

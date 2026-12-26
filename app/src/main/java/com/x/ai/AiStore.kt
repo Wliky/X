@@ -18,7 +18,7 @@ internal class AiStore(
                 context.applicationContext, XConfig.AI_DATA_NAMESPACE)
 ) : AiRouteRepository {
     private val app = context.applicationContext
-    private val cacheDirectories = listOf("x-summary-images", "x-summary-send", "x-ai-image", "x-ai-replies",
+    private val cacheDirectories = listOf("x-summary-images", "x-summary-send", "x-ai-replies",
             ApiMediaService.CACHE_DIRECTORY, FavoriteVoiceFeature.CACHE_DIRECTORY)
 
     fun load(): AiOptions = activeProfile()?.let { it.settings.request(it.defaultModelId) } ?: AiOptions()

@@ -103,7 +103,7 @@ object XActivity {
                     }
             )
             attached = application
-            XLog.i("X/Activity", "已注册 Activity 生命周期回调")
+            XLog.d("X/Activity", "已注册 Activity 生命周期回调")
         } catch (t: Throwable) {
             XLog.w("X/Activity", "注册 Activity 生命周期回调失败：${t.message}")
         }

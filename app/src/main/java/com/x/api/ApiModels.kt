@@ -27,6 +27,15 @@ internal enum class ApiSource(val title: String) {
     INPUT("使用时填写")
 }
 
+/** 收到他人文字消息时自动调用接口的方式；「@我」可填关键词，填写后需要 @我 且命中关键词。 */
+@Serializable
+internal enum class ApiTriggerMode(val title: String) {
+    OFF("关闭"),
+    KEYWORD("关键词"),
+    AT("@我"),
+    AT_KEYWORD("@我或关键词")
+}
+
 @Serializable
 internal data class ApiChoice(val value: String, val label: String = value)
 
@@ -35,7 +44,9 @@ internal data class ApiChoice(val value: String, val label: String = value)
 internal data class ApiParameter(
         val id: String = UUID.randomUUID().toString(), val name: String = "",
         val location: ApiLocation = ApiLocation.QUERY, val type: ApiType = ApiType.TEXT,
-        val source: ApiSource = ApiSource.FIXED, val value: String = "", val secret: Boolean = false,
+        val source: ApiSource = ApiSource.FIXED,
+        /** 固定值的取值；「使用时填写」的参数调用时才取值，这里留空。 */
+        val value: String = "", val secret: Boolean = false,
         val choices: List<ApiChoice> = emptyList()
 ) {
     fun parsed(raw: String): JsonElement = when (type) {
@@ -57,11 +68,23 @@ internal data class ApiProfile(
         val enabled: Boolean = true,
         val aiTool: Boolean = false,
         /** 视频结果的最大时长（秒），0 表示不限；超过时不发送，改为说明原因。 */
-        val maxVideoSeconds: Int = 0
+        val maxVideoSeconds: Int = 0,
+        /** 收到他人文字消息时自动调用的触发方式。 */
+        val trigger: ApiTriggerMode = ApiTriggerMode.OFF,
+        /** 触发时命中的词，任一命中即可；匹配时忽略大小写，「@我」模式下选填。 */
+        val keywords: List<String> = emptyList(),
+        /** 自动触发生效的会话 ID。 */
+        val triggerTalkers: List<String> = emptyList()
 ) {
     fun validate(requireValues: Boolean = false) {
         require(name.isNotBlank() && name.length <= 80) { "请填写接口名称" }
         require(maxVideoSeconds in 0..1800) { "视频时长限制需要留空或在 1 到 1800 秒之间" }
+        require(keywords.size <= 50 && keywords.all { it.isNotBlank() && it.length <= 200 }) { "触发关键词过多或过长" }
+        require(triggerTalkers.size <= 5000 && triggerTalkers.all { it.length <= 128 }) { "生效会话配置无效" }
+        if (trigger == ApiTriggerMode.KEYWORD || trigger == ApiTriggerMode.AT_KEYWORD) {
+            require(keywords.isNotEmpty()) { "请填写触发关键词" }
+        }
+        ApiTrigger.validateKeywords(keywords, parameters)?.let { require(false) { it } }
         require(id.matches(Regex("[a-zA-Z0-9_-]{1,64}"))) { "接口编号无效" }
         ApiRequest.address(address)
         require(URI(address).rawQuery == null) { "请先拆分地址中的参数" }
@@ -101,7 +124,7 @@ internal data class ApiRequest(val url: String, val headers: List<Pair<String, S
             for (field in profile.parameters) {
                 val raw = when (field.source) {
                     ApiSource.FIXED -> field.value
-                    ApiSource.INPUT -> inputs[field.id] ?: field.value
+                    ApiSource.INPUT -> inputs[field.id].orEmpty()
                 }
                 if (raw.isEmpty()) continue
                 val value = field.parsed(raw)
@@ -179,10 +202,14 @@ internal object ApiParameterRules {
 /** 可分享的无密钥接口配置。 */
 @Serializable
 internal data class ApiTemplate(val version: Int = 1, val profile: ApiProfile) {
-    fun encode(): String = ApiJson.format.encodeToString(copy(profile = profile.copy(parameters = profile.parameters.map { if (it.secret) it.copy(value = "") else it })))
-    private fun install(): ApiProfile = profile.copy(id = UUID.randomUUID().toString(), enabled = true, aiTool = false, parameters = profile.parameters.map {
-        if (it.secret) it.copy(value = "") else it
-    }).also { it.validate() }
+    fun encode(): String = ApiJson.format.encodeToString(copy(profile = profile.copy(parameters = profile.parameters.map {
+        if (it.secret || it.source == ApiSource.INPUT) it.copy(value = "") else it
+    })))
+    private fun install(): ApiProfile = profile.copy(id = UUID.randomUUID().toString(), enabled = true, aiTool = false,
+            trigger = ApiTriggerMode.OFF, keywords = emptyList(), triggerTalkers = emptyList(),
+            parameters = profile.parameters.map {
+                if (it.secret || it.source == ApiSource.INPUT) it.copy(value = "") else it
+            }).also { it.validate() }
     companion object {
         fun decode(value: String): ApiProfile {
             require(value.length <= 500_000) { "模板内容过大" }

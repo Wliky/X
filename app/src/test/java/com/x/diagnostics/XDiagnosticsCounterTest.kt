@@ -110,6 +110,41 @@ class XDiagnosticsCounterTest {
     }
 
     @Test
+    fun `successfulHitClearsRuntimeErrorState`() {
+        val preferences = MemoryPreferences()
+        val id = "counter_runtime_recover"
+        XDiagnostics.reset(preferences)
+        XDiagnostics.bind(preferences)
+        XDiagnostics.setEnabled(preferences, id, true)
+
+        XDiagnostics.fail(id)
+        assertTrue(XDiagnostics.awaitCounterWritesForTest())
+        assertEquals(HealthState.ERROR.name, preferences.getString(XDiagnostics.stateKey(id), null))
+
+        XDiagnostics.hit(id)
+        assertTrue(XDiagnostics.awaitCounterWritesForTest())
+
+        assertEquals(HealthState.TRIGGERED.name, preferences.getString(XDiagnostics.stateKey(id), null))
+        assertEquals(HealthState.TRIGGERED.name, XDiagnostics.procHealth(preferences.all, id).single().state)
+    }
+
+    @Test
+    fun `successfulHitKeepsInstallationErrorState`() {
+        val preferences = MemoryPreferences()
+        val id = "counter_install_error"
+        XDiagnostics.reset(preferences)
+        XDiagnostics.bind(preferences)
+        XDiagnostics.recordFeatureIssue(preferences, id, "必需钩子缺失", required = true)
+
+        XDiagnostics.hit(id)
+        assertTrue(XDiagnostics.awaitCounterWritesForTest())
+
+        assertEquals(HealthState.ERROR.name, preferences.getString(XDiagnostics.stateKey(id), null))
+        assertEquals("必需钩子缺失", preferences.getString(XDiagnostics.errorKey(id), null))
+        assertEquals(HealthState.ERROR.name, XDiagnostics.procHealth(preferences.all, id).single().state)
+    }
+
+    @Test
     fun aBatchPreservesBothCounterKindsAndTheErrorState() {
         val preferences = MemoryPreferences()
         val id = "counter_mixed_batch"
